@@ -78,6 +78,27 @@ services:
       kafka-topics --bootstrap-server kafka:29092 --list
       "
 
+  keycloak:
+    image: quay.io/keycloak/keycloak:24.0.5
+    container_name: pulsepass-keycloak
+    restart: unless-stopped
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KEYCLOAK_ADMIN: admin
+      KEYCLOAK_ADMIN_PASSWORD: admin
+      KC_HEALTH_ENABLED: "true"
+      KC_HTTP_PORT: 8080
+    ports:
+      - "8085:8080"
+    volumes:
+      - ./infrastructure/keycloak/realm-pulsepass.json:/opt/keycloak/data/import/realm-pulsepass.json:ro
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
   kafka-ui:
     image: provectuslabs/kafka-ui:latest
     container_name: pulsepass-kafka-ui
@@ -111,7 +132,10 @@ services:
       REDIS_HOST: redis
       REDIS_PORT: 6379
       KAFKA_BROKERS: kafka:29092
-      JWT_SECRET: pulsepass_super_secret_jwt_key_2026_production_grade
+      KEYCLOAK_URL: http://keycloak:8080
+      KEYCLOAK_REALM: pulsepass
+      KEYCLOAK_CLIENT_ID: pulsepass-api
+      KEYCLOAK_CLIENT_SECRET: pulsepass-api-secret
       HMAC_TICKET_SECRET: pulsepass_hmac_secret_sha256_access_token_secure_key
       PAYMENT_GATEWAY_URL: http://payment-gateway:4000
       PAYMENT_WEBHOOK_URL: http://backend:3000/api/v1/payments/webhook
@@ -124,6 +148,8 @@ services:
       redis:
         condition: service_healthy
       kafka:
+        condition: service_healthy
+      keycloak:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:3000/health || exit 1"]

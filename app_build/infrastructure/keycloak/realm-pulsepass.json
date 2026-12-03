@@ -1,0 +1,150 @@
+{
+  "realm": "pulsepass",
+  "enabled": true,
+  "displayName": "PulsePass",
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "accessTokenLifespan": 900,
+  "ssoSessionIdleTimeout": 3600,
+  "ssoSessionMaxLifespan": 36000,
+  "revokeRefreshToken": true,
+  "refreshTokenMaxReuse": 0,
+  "bruteForceProtected": true,
+  "failureFactor": 5,
+  "waitIncrementSeconds": 60,
+  "maxFailureWaitSeconds": 900,
+  "passwordPolicy": "length(8)",
+  "roles": {
+    "realm": [
+      {
+        "name": "CLIENT",
+        "description": "Comprador de ingressos"
+      },
+      {
+        "name": "ORGANIZER",
+        "description": "Organizador de eventos"
+      },
+      {
+        "name": "OPERATOR",
+        "description": "Operador de portaria"
+      },
+      {
+        "name": "ADMIN",
+        "description": "Administrador da plataforma"
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "pulsepass-api",
+      "name": "PulsePass API",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "pulsepass-api-secret",
+      "clientAuthenticatorType": "client-secret",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": true,
+      "defaultClientScopes": [
+        "profile",
+        "email",
+        "roles",
+        "web-origins"
+      ]
+    }
+  ],
+  "users": [
+    {
+      "id": "11111111-1111-1111-1111-111111111111",
+      "username": "admin@pulsepass.com",
+      "email": "admin@pulsepass.com",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Juliana",
+      "lastName": "Mendes",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "pulsepass123",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "ADMIN"
+      ]
+    },
+    {
+      "id": "22222222-2222-2222-2222-222222222222",
+      "username": "organizador@arenapoa.com.br",
+      "email": "organizador@arenapoa.com.br",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Marcos",
+      "lastName": "Valente",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "pulsepass123",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "ORGANIZER"
+      ]
+    },
+    {
+      "id": "33333333-3333-3333-3333-333333333333",
+      "username": "portaria@arenapoa.com.br",
+      "email": "portaria@arenapoa.com.br",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Rafael",
+      "lastName": "Souza",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "pulsepass123",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "OPERATOR"
+      ]
+    },
+    {
+      "id": "44444444-4444-4444-4444-444444444444",
+      "username": "lucas@cliente.com",
+      "email": "lucas@cliente.com",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Lucas",
+      "lastName": "Oliveira",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "pulsepass123",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "CLIENT"
+      ]
+    },
+    {
+      "username": "service-account-pulsepass-api",
+      "enabled": true,
+      "serviceAccountClientId": "pulsepass-api",
+      "clientRoles": {
+        "realm-management": [
+          "manage-users",
+          "view-users",
+          "query-users"
+        ]
+      }
+    }
+  ]
+}

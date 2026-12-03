@@ -6,12 +6,14 @@ CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
 -- 1. Tabela: USUARIOS
+-- Credenciais ficam no Keycloak. Esta tabela é a cópia local (mesmo id do Keycloak) usada em chaves estrangeiras
+-- e relatórios, sincronizada a cada login.
 CREATE TABLE IF NOT EXISTS usuarios (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     nome VARCHAR(255) NOT NULL,
     email VARCHAR(255) UNIQUE NOT NULL,
-    senha_hash VARCHAR(255) NOT NULL,
     role VARCHAR(50) NOT NULL CHECK (role IN ('CLIENT', 'ORGANIZER', 'OPERATOR', 'ADMIN')),
+    ativo BOOLEAN NOT NULL DEFAULT TRUE,
     criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     atualizado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -173,6 +175,18 @@ CREATE TABLE IF NOT EXISTS metricas_diarias (
     PRIMARY KEY (metrica, dia)
 );
 
+-- 15. Tabela: AUDITORIA_LOGS (auditoria de credenciais e gestão cadastral)
+CREATE TABLE IF NOT EXISTS auditoria_logs (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    usuario_id UUID REFERENCES usuarios(id) ON DELETE SET NULL,
+    email VARCHAR(255) NOT NULL,
+    acao VARCHAR(50) NOT NULL,
+    recurso VARCHAR(255),
+    ip VARCHAR(64),
+    sucesso BOOLEAN NOT NULL,
+    criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 -- ÍNDICES DE ALTA PERFORMANCE
 CREATE INDEX IF NOT EXISTS idx_assentos_sessao ON assentos(sessao_id);
 CREATE INDEX IF NOT EXISTS idx_assentos_lote ON assentos(lote_id);
@@ -187,13 +201,15 @@ CREATE INDEX IF NOT EXISTS idx_outbox_unprocessed ON outbox_events(criado_em) WH
 CREATE INDEX IF NOT EXISTS idx_ingressos_usuario ON ingressos(usuario_id);
 CREATE INDEX IF NOT EXISTS idx_ingressos_codigo ON ingressos(codigo_resgate);
 CREATE INDEX IF NOT EXISTS idx_checkin_ingresso ON checkin_logs(ingresso_id);
+CREATE INDEX IF NOT EXISTS idx_auditoria_data ON auditoria_logs(criado_em DESC);
 
 -- SEED INICIAL DE DADOS PARA DEMONSTRAÇÃO
-INSERT INTO usuarios (id, nome, email, senha_hash, role) VALUES
-('11111111-1111-1111-1111-111111111111', 'Admin PulsePass', 'admin@pulsepass.com', '$2b$10$wN1QyZ/oIq6uD8kXyT1kVeLp9eK4cM3gN2qR8sT1uV0wXyZ123456', 'ADMIN'),
-('22222222-2222-2222-2222-222222222222', 'Organizador Arena', 'organizador@arenapoa.com.br', '$2b$10$wN1QyZ/oIq6uD8kXyT1kVeLp9eK4cM3gN2qR8sT1uV0wXyZ123456', 'ORGANIZER'),
-('33333333-3333-3333-3333-333333333333', 'Operador Portaria 1', 'portaria@arenapoa.com.br', '$2b$10$wN1QyZ/oIq6uD8kXyT1kVeLp9eK4cM3gN2qR8sT1uV0wXyZ123456', 'OPERATOR'),
-('44444444-4444-4444-4444-444444444444', 'Lucas Oliveira (Cliente)', 'lucas@cliente.com', '$2b$10$wN1QyZ/oIq6uD8kXyT1kVeLp9eK4cM3gN2qR8sT1uV0wXyZ123456', 'CLIENT')
+-- Mesmos ids e e-mails dos usuários do realm importado no Keycloak (senha de demonstração: pulsepass123)
+INSERT INTO usuarios (id, nome, email, role) VALUES
+('11111111-1111-1111-1111-111111111111', 'Juliana Mendes', 'admin@pulsepass.com', 'ADMIN'),
+('22222222-2222-2222-2222-222222222222', 'Marcos Valente', 'organizador@arenapoa.com.br', 'ORGANIZER'),
+('33333333-3333-3333-3333-333333333333', 'Rafael Souza', 'portaria@arenapoa.com.br', 'OPERATOR'),
+('44444444-4444-4444-4444-444444444444', 'Lucas Oliveira', 'lucas@cliente.com', 'CLIENT')
 ON CONFLICT (email) DO NOTHING;
 
 INSERT INTO eventos (id, organizador_id, titulo, descricao, local, banner_url, categoria, status) VALUES

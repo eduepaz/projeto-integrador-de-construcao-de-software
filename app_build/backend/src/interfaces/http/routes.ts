@@ -5,7 +5,8 @@ import { CheckoutController } from './controllers/checkout-controller.js';
 import { TicketController } from './controllers/ticket-controller.js';
 import { AnalyticsController } from './controllers/analytics-controller.js';
 import { OrganizerController } from './controllers/organizer-controller.js';
-import { authMiddleware, requireRole } from '../../application/middleware/auth-middleware.js';
+import { authMiddleware, optionalAuthMiddleware, requireRole } from '../../application/middleware/auth-middleware.js';
+import { AdminController } from './controllers/admin-controller.js';
 import { idempotencyMiddleware } from '../../application/middleware/idempotency-middleware.js';
 import { gatewaySignatureMiddleware } from '../../application/middleware/gateway-signature-middleware.js';
 
@@ -18,10 +19,21 @@ export function createApiRouter(): Router {
   const ticketCtrl = new TicketController();
   const analyticsCtrl = new AnalyticsController();
   const organizerCtrl = new OrganizerController();
+  const adminCtrl = new AdminController();
 
   // Rotas de Autenticação
   router.post('/auth/login', authCtrl.login.bind(authCtrl));
+  router.post('/auth/register', authCtrl.register.bind(authCtrl));
+  router.post('/auth/refresh', authCtrl.refresh.bind(authCtrl));
+  router.post('/auth/logout', authMiddleware, authCtrl.logout.bind(authCtrl));
   router.get('/auth/me', authMiddleware, authCtrl.me.bind(authCtrl));
+
+  // Rotas de Administração (gestão cadastral e auditoria de credenciais)
+  const adminOnly = [authMiddleware, requireRole('ADMIN')];
+  router.get('/admin/users', ...adminOnly, adminCtrl.listUsers.bind(adminCtrl));
+  router.post('/admin/users', ...adminOnly, adminCtrl.createUser.bind(adminCtrl));
+  router.patch('/admin/users/:id/status', ...adminOnly, adminCtrl.setUserStatus.bind(adminCtrl));
+  router.get('/admin/audit', ...adminOnly, adminCtrl.listAudit.bind(adminCtrl));
 
   // Rotas do Catálogo & Concorrência de Assentos
   router.get('/catalog/events', catalogCtrl.getEvents.bind(catalogCtrl));
@@ -67,7 +79,7 @@ export function createApiRouter(): Router {
 
   // Rotas de Telemetria & Analytics
   router.get('/analytics/dashboard', authMiddleware, requireRole('ADMIN', 'OPERATOR', 'ORGANIZER'), analyticsCtrl.getDashboard.bind(analyticsCtrl));
-  router.post('/analytics/telemetry', analyticsCtrl.recordTelemetry.bind(analyticsCtrl));
+  router.post('/analytics/telemetry', optionalAuthMiddleware, analyticsCtrl.recordTelemetry.bind(analyticsCtrl));
 
   return router;
 }

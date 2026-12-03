@@ -1,12 +1,25 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
-  authMiddleware,
-  generateToken,
+  createAuthMiddleware,
+  createOptionalAuthMiddleware,
   requireRole,
-  AuthUser,
 } from '../../application/middleware/auth-middleware.js';
 import { correlationIdMiddleware } from '../../application/middleware/correlation-id-middleware.js';
+import { AuthUser, mapClaimsToUser } from '../../application/identity.js';
 import { Request, Response } from 'express';
+
+const alice: AuthUser = { id: 'u-1', email: 'alice@email.com', nome: 'Alice Silva', role: 'CLIENT' };
+const verify = vi.fn(async (token: string) => {
+  if (token === 'valido') return alice;
+  throw new Error('assinatura invalida');
+});
+
+function response() {
+  const res: any = { statusCode: 200, body: undefined };
+  res.status = (code: number) => { res.statusCode = code; return res; };
+  res.json = (body: any) => { res.body = body; return res; };
+  return res as Response & { body: any };
+}
 
 describe('Application Middleware Suite', () => {
   it('correlationIdMiddleware deve injetar correlation ID se ausente', () => {
@@ -29,60 +42,72 @@ describe('Application Middleware Suite', () => {
     expect(next).toHaveBeenCalled();
   });
 
-  it('generateToken e authMiddleware devem validar token JWT', () => {
-    const user: AuthUser = {
-      id: 'user-1',
-      nome: 'Teste',
-      email: 'teste@pulsepass.com',
-      role: 'CLIENT',
-    };
-
-    const token = generateToken(user);
-    expect(token).toBeDefined();
-
-    const req = {
-      headers: { authorization: `Bearer ${token}` },
-    } as Request;
-    const res = {} as Response;
-    const next = vi.fn();
-
-    authMiddleware(req, res, next);
-    expect(req.user?.id).toBe('user-1');
-    expect(req.user?.role).toBe('CLIENT');
-    expect(next).toHaveBeenCalled();
-  });
-
-  it('authMiddleware deve atribuir cliente default se cabeçalho ausente em modo dev', () => {
+  it('authMiddleware deve responder 401 sem token, sem injetar usuario padrao', async () => {
     const req = { headers: {} } as Request;
-    const res = {} as Response;
+    const res = response();
     const next = vi.fn();
 
-    authMiddleware(req, res, next);
-    expect(req.user).toBeDefined();
-    expect(req.user?.role).toBe('CLIENT');
-    expect(next).toHaveBeenCalled();
+    await createAuthMiddleware(verify)(req, res, next);
+
+    expect(res.statusCode).toBe(401);
+    expect(req.user).toBeUndefined();
+    expect(next).not.toHaveBeenCalled();
   });
 
-  it('requireRole deve permitir papel autorizado e bloquear não autorizado', () => {
-    const allowedMw = requireRole('ADMIN', 'OPERATOR');
+  it('authMiddleware deve aceitar token valido e recusar token invalido', async () => {
+    const ok = { headers: { authorization: 'Bearer valido' } } as Request;
+    const next = vi.fn();
+    await createAuthMiddleware(verify)(ok, response(), next);
+    expect(ok.user).toEqual(alice);
+    expect(next).toHaveBeenCalled();
 
-    const reqAllowed = { user: { role: 'OPERATOR' } } as Request;
-    const resAllowed = {} as Response;
-    const nextAllowed = vi.fn();
-    allowedMw(reqAllowed, resAllowed, nextAllowed);
-    expect(nextAllowed).toHaveBeenCalled();
+    const bad = { headers: { authorization: 'Bearer adulterado' } } as Request;
+    const res = response();
+    await createAuthMiddleware(verify)(bad, res, vi.fn());
+    expect(res.statusCode).toBe(401);
+  });
 
-    let deniedStatus = 0;
-    const reqDenied = { user: { role: 'CLIENT' } } as Request;
-    const resDenied = {
-      status: (code: number) => {
-        deniedStatus = code;
-        return { json: vi.fn() };
-      },
-    } as unknown as Response;
-    const nextDenied = vi.fn();
-    allowedMw(reqDenied, resDenied, nextDenied);
-    expect(deniedStatus).toBe(403);
-    expect(nextDenied).not.toHaveBeenCalled();
+  it('optionalAuth deve seguir sem usuario quando nao ha token ou o token e invalido', async () => {
+    const anonymous = { headers: {} } as Request;
+    const next = vi.fn();
+    await createOptionalAuthMiddleware(verify)(anonymous, response(), next);
+    expect(anonymous.user).toBeUndefined();
+    expect(next).toHaveBeenCalled();
+
+    const invalid = { headers: { authorization: 'Bearer adulterado' } } as Request;
+    await createOptionalAuthMiddleware(verify)(invalid, response(), vi.fn());
+    expect(invalid.user).toBeUndefined();
+
+    const logged = { headers: { authorization: 'Bearer valido' } } as Request;
+    await createOptionalAuthMiddleware(verify)(logged, response(), vi.fn());
+    expect(logged.user).toEqual(alice);
+  });
+
+  it('requireRole deve bloquear papel nao autorizado com 403', () => {
+    const req = { user: alice } as Request;
+    const res = response();
+    const next = vi.fn();
+
+    requireRole('OPERATOR', 'ADMIN')(req, res, next);
+    expect(res.statusCode).toBe(403);
+    expect(next).not.toHaveBeenCalled();
+
+    const allowed = vi.fn();
+    requireRole('CLIENT')(req, response(), allowed);
+    expect(allowed).toHaveBeenCalled();
+  });
+});
+
+describe('mapClaimsToUser (claims do Keycloak)', () => {
+  it('deve usar o papel de maior privilegio entre os papeis do realm', () => {
+    const user = mapClaimsToUser({
+      sub: 'u-9', email: 'marcos@arena.com', name: 'Marcos Valente',
+      realm_access: { roles: ['default-roles-pulsepass', 'CLIENT', 'ORGANIZER'] },
+    });
+    expect(user).toEqual({ id: 'u-9', email: 'marcos@arena.com', nome: 'Marcos Valente', role: 'ORGANIZER' });
+  });
+
+  it('deve recusar token sem papel da plataforma', () => {
+    expect(() => mapClaimsToUser({ sub: 'u-9', realm_access: { roles: ['offline_access'] } })).toThrow();
   });
 });
