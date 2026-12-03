@@ -18,7 +18,8 @@ export class OutboxPublisherWorker {
   constructor(
     private readonly db: IDatabaseClient,
     private readonly broker: IEventPublisher,
-    private readonly pollIntervalMs: number = 2000
+    private readonly pollIntervalMs: number = 2000,
+    private readonly aggregateTypes: string[] = ['Reservation', 'Order', 'Payment', 'Ticket']
   ) {}
 
   public start(): void {
@@ -59,11 +60,11 @@ export class OutboxPublisherWorker {
       const { rows } = await tx.query<OutboxRecord>(`
         SELECT id, aggregate_type, aggregate_id, event_type, payload, processed, criado_em
         FROM outbox_events
-        WHERE processed = false
+        WHERE processed = false AND aggregate_type = ANY($1)
         ORDER BY criado_em ASC
         LIMIT 50
         FOR UPDATE SKIP LOCKED
-      `);
+      `, [this.aggregateTypes]);
 
       let processedCount = 0;
 

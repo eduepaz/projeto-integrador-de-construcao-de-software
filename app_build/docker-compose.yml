@@ -1,3 +1,40 @@
+x-backend-service: &backend-service
+  build:
+    context: ./backend
+    dockerfile: Dockerfile
+  image: pulsepass/backend:latest
+  restart: unless-stopped
+  environment: &backend-env
+    PORT: 3000
+    NODE_ENV: production
+    DATABASE_URL: postgres://pulsepass:pulsepass_secret@postgres:5432/pulsepass_master
+    REDIS_URL: redis://redis:6379
+    KAFKA_BROKERS: kafka:29092
+    KEYCLOAK_URL: http://keycloak:8080
+    KEYCLOAK_REALM: pulsepass
+    KEYCLOAK_CLIENT_ID: pulsepass-api
+    KEYCLOAK_CLIENT_SECRET: pulsepass-api-secret
+    HMAC_TICKET_SECRET: pulsepass_hmac_secret_sha256_access_token_secure_key
+    PAYMENT_GATEWAY_URL: http://payment-gateway:4000
+    PAYMENT_WEBHOOK_URL: http://orders-service:3000/api/v1/payments/webhook
+    GATEWAY_WEBHOOK_SECRET: pulsepass_gateway_webhook_secret
+    SMTP_HOST: mailhog
+    SMTP_PORT: 1025
+  depends_on: &backend-deps
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+    kafka-init-topics:
+      condition: service_completed_successfully
+    keycloak:
+      condition: service_healthy
+  healthcheck:
+    test: ["CMD-SHELL", "wget -qO- http://localhost:3000/health || exit 1"]
+    interval: 5s
+    timeout: 3s
+    retries: 10
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -100,7 +137,7 @@ services:
       start_period: 30s
 
   kafka-ui:
-    image: provectuslabs/kafka-ui:latest
+    image: provectuslabs/kafka-ui:v0.7.2
     container_name: pulsepass-kafka-ui
     restart: unless-stopped
     ports:
@@ -112,50 +149,59 @@ services:
       kafka:
         condition: service_healthy
 
-  backend:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
-    container_name: pulsepass-backend
-    restart: unless-stopped
-    ports:
-      - "3000:3000"
+  iam-service:
+    <<: *backend-service
+    container_name: pulsepass-iam-service
+    command: ["node", "dist/services/iam-service.js"]
     environment:
-      PORT: 3000
-      DATABASE_URL: postgres://pulsepass:pulsepass_secret@postgres:5432/pulsepass_master
-      DB_HOST: postgres
-      DB_PORT: 5432
-      DB_USER: pulsepass
-      DB_PASSWORD: pulsepass_secret
-      DB_NAME: pulsepass_master
-      REDIS_URL: redis://redis:6379
-      REDIS_HOST: redis
-      REDIS_PORT: 6379
-      KAFKA_BROKERS: kafka:29092
-      KEYCLOAK_URL: http://keycloak:8080
-      KEYCLOAK_REALM: pulsepass
-      KEYCLOAK_CLIENT_ID: pulsepass-api
-      KEYCLOAK_CLIENT_SECRET: pulsepass-api-secret
-      HMAC_TICKET_SECRET: pulsepass_hmac_secret_sha256_access_token_secure_key
-      PAYMENT_GATEWAY_URL: http://payment-gateway:4000
-      PAYMENT_WEBHOOK_URL: http://backend:3000/api/v1/payments/webhook
-      GATEWAY_WEBHOOK_SECRET: pulsepass_gateway_webhook_secret
-      SMTP_HOST: mailhog
-      SMTP_PORT: 1025
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      kafka:
-        condition: service_healthy
-      keycloak:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/health || exit 1"]
-      interval: 5s
-      timeout: 3s
-      retries: 5
+      <<: *backend-env
+      SERVICE_NAME: iam-service
+      KAFKA_CLIENT_ID: iam-service
+
+  catalog-service:
+    <<: *backend-service
+    container_name: pulsepass-catalog-service
+    command: ["node", "dist/services/catalog-service.js"]
+    environment:
+      <<: *backend-env
+      SERVICE_NAME: catalog-service
+      KAFKA_CLIENT_ID: catalog-service
+
+  orders-service:
+    <<: *backend-service
+    container_name: pulsepass-orders-service
+    command: ["node", "dist/services/orders-service.js"]
+    environment:
+      <<: *backend-env
+      SERVICE_NAME: orders-service
+      KAFKA_CLIENT_ID: orders-service
+
+  ticketing-service:
+    <<: *backend-service
+    container_name: pulsepass-ticketing-service
+    command: ["node", "dist/services/ticketing-service.js"]
+    environment:
+      <<: *backend-env
+      SERVICE_NAME: ticketing-service
+      KAFKA_CLIENT_ID: ticketing-service
+
+  analytics-service:
+    <<: *backend-service
+    container_name: pulsepass-analytics-service
+    command: ["node", "dist/services/analytics-service.js"]
+    environment:
+      <<: *backend-env
+      SERVICE_NAME: analytics-service
+      KAFKA_CLIENT_ID: analytics-service
+
+  realtime-service:
+    <<: *backend-service
+    container_name: pulsepass-realtime-service
+    command: ["node", "dist/services/realtime-service.js"]
+    environment:
+      <<: *backend-env
+      SERVICE_NAME: realtime-service
+      KAFKA_CLIENT_ID: realtime-service
 
   mailhog:
     image: mailhog/mailhog:v1.0.1
@@ -169,6 +215,7 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
+    image: pulsepass/backend:latest
     container_name: pulsepass-payment-gateway
     restart: unless-stopped
     command: ["node", "dist/gateway-simulator/server.js"]
@@ -183,6 +230,9 @@ services:
       interval: 5s
       timeout: 3s
       retries: 5
+    depends_on:
+      orders-service:
+        condition: service_started
 
   frontend:
     build:
@@ -192,10 +242,18 @@ services:
     restart: unless-stopped
     ports:
       - "5173:80"
-    environment:
-      VITE_API_URL: http://localhost:3000
     depends_on:
-      backend:
+      iam-service:
+        condition: service_healthy
+      catalog-service:
+        condition: service_healthy
+      orders-service:
+        condition: service_healthy
+      ticketing-service:
+        condition: service_healthy
+      analytics-service:
+        condition: service_healthy
+      realtime-service:
         condition: service_healthy
 
 volumes:
