@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest';
 import {
   OrderStateMachine,
   InvalidStateTransitionError,
-  OrderStatus,
 } from '../../domain/order/order-fsm.js';
 
 describe('OrderStateMachine (FSM) - Pacote 2 Domain Specification', () => {

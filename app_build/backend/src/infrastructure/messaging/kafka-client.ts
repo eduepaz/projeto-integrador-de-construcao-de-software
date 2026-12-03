@@ -1,4 +1,4 @@
-import { Kafka, Producer, Consumer, logLevel } from 'kafkajs';
+import { Kafka, Producer, logLevel } from 'kafkajs';
 import crypto from 'crypto';
 import { ENV } from '../../config/env.js';
 
@@ -23,56 +23,44 @@ export interface CloudEvent<T = any> {
   data: T;
 }
 
-export type EventHandler<T = any> = (event: CloudEvent<T>) => Promise<void>;
+export interface IEventPublisher {
+  publish<T>(topic: string, key: string, event: CloudEvent<T>): Promise<void>;
+}
 
-export class EventBroker {
-  private kafka: Kafka | null = null;
+export class EventBroker implements IEventPublisher {
+  private readonly kafka: Kafka;
   private producer: Producer | null = null;
-  private isConnected = false;
-  private connectionAttempted = false;
-  private localSubscribers = new Map<string, EventHandler[]>();
+  private connecting: Promise<Producer> | null = null;
 
-  constructor() {
-    this.tryConnect();
+  constructor(brokers: string[] = ENV.KAFKA_BROKERS, clientId: string = ENV.KAFKA_CLIENT_ID) {
+    this.kafka = new Kafka({ clientId, brokers, logLevel: logLevel.WARN });
   }
 
-  private tryConnect() {
-    if (this.connectionAttempted) return;
-    this.connectionAttempted = true;
+  public get client(): Kafka {
+    return this.kafka;
+  }
 
-    try {
-      this.kafka = new Kafka({
-        clientId: ENV.KAFKA_CLIENT_ID,
-        brokers: ENV.KAFKA_BROKERS,
-        connectionTimeout: 1500,
-        retry: { retries: 0 },
-        logLevel: logLevel.NOTHING,
-      });
-
-      this.producer = this.kafka.producer({
-        idempotent: true,
-        maxInFlightRequests: 1,
-      });
-
-      this.producer.connect()
+  private async getProducer(): Promise<Producer> {
+    if (this.producer) return this.producer;
+    if (!this.connecting) {
+      const producer = this.kafka.producer({ idempotent: true, maxInFlightRequests: 1 });
+      this.connecting = producer.connect()
         .then(() => {
-          this.isConnected = true;
-          console.log('✅ [Kafka] Conectado ao cluster Apache Kafka com sucesso.');
+          this.producer = producer;
+          return producer;
         })
-        .catch(() => {
-          this.isConnected = false;
-          console.warn('⚠️ [Kafka] Cluster Kafka indisponível. Utilizando EventBroker assíncrono in-memory.');
+        .finally(() => {
+          this.connecting = null;
         });
-    } catch {
-      this.isConnected = false;
     }
+    return await this.connecting;
   }
 
   public createCloudEvent<T>(type: string, data: T, correlationId?: string): CloudEvent<T> {
     return {
       specversion: '1.0',
       id: crypto.randomUUID(),
-      source: '/pulsepass/backend',
+      source: `/pulsepass/${ENV.SERVICE_NAME}`,
       type,
       datacontenttype: 'application/json',
       time: new Date().toISOString(),
@@ -82,39 +70,22 @@ export class EventBroker {
   }
 
   /**
-   * Publica mensagem no Kafka com garantia acks=all (ou no broker in-memory)
+   * Publica com acks=all. Lança erro se o Kafka não confirmar, para o outbox manter o evento pendente.
    */
-  public async publish<T>(topic: string, key: string, event: CloudEvent<T>): Promise<boolean> {
-    const serialized = JSON.stringify(event);
-
-    if (this.isConnected && this.producer) {
-      try {
-        await this.producer.send({
-          topic,
-          acks: -1, // acks=all
-          messages: [{ key, value: serialized }],
-        });
-        return true;
-      } catch (err) {
-        console.error(`Falha ao despachar mensagem ao Kafka (${topic}):`, err);
-      }
-    }
-
-    // Despacho no barramento local in-memory
-    const subscribers = this.localSubscribers.get(topic) || [];
-    for (const handler of subscribers) {
-      setImmediate(() => handler(event).catch(console.error));
-    }
-    return true;
+  public async publish<T>(topic: string, key: string, event: CloudEvent<T>): Promise<void> {
+    const producer = await this.getProducer();
+    await producer.send({
+      topic,
+      acks: -1,
+      messages: [{ key, value: JSON.stringify(event) }],
+    });
   }
 
-  /**
-   * Registra um handler consumidor para determinado tópico
-   */
-  public subscribe<T>(topic: string, handler: EventHandler<T>): void {
-    const current = this.localSubscribers.get(topic) || [];
-    current.push(handler as EventHandler);
-    this.localSubscribers.set(topic, current);
+  public async disconnect(): Promise<void> {
+    if (this.producer) {
+      await this.producer.disconnect();
+      this.producer = null;
+    }
   }
 }
 

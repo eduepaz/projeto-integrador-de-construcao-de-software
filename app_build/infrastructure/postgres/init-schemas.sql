@@ -6,12 +6,14 @@ CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
 -- 1. Tabela: USUARIOS
+-- Credenciais ficam no Keycloak. Esta tabela é a cópia local (mesmo id do Keycloak) usada em chaves estrangeiras
+-- e relatórios, sincronizada a cada login.
 CREATE TABLE IF NOT EXISTS usuarios (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     nome VARCHAR(255) NOT NULL,
     email VARCHAR(255) UNIQUE NOT NULL,
-    senha_hash VARCHAR(255) NOT NULL,
     role VARCHAR(50) NOT NULL CHECK (role IN ('CLIENT', 'ORGANIZER', 'OPERATOR', 'ADMIN')),
+    ativo BOOLEAN NOT NULL DEFAULT TRUE,
     criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     atualizado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -24,6 +26,7 @@ CREATE TABLE IF NOT EXISTS eventos (
     descricao TEXT,
     local VARCHAR(255) NOT NULL,
     banner_url TEXT,
+    categoria VARCHAR(50),
     status VARCHAR(50) NOT NULL DEFAULT 'PUBLICADO' CHECK (status IN ('RASCUNHO', 'PUBLICADO', 'ENCERRADO')),
     criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -52,6 +55,7 @@ CREATE TABLE IF NOT EXISTS lotes (
 CREATE TABLE IF NOT EXISTS assentos (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     sessao_id UUID NOT NULL REFERENCES sessoes(id) ON DELETE CASCADE,
+    lote_id UUID REFERENCES lotes(id) ON DELETE SET NULL,
     setor VARCHAR(100) NOT NULL,
     linha VARCHAR(10) NOT NULL,
     numero INT NOT NULL,
@@ -80,6 +84,21 @@ CREATE TABLE IF NOT EXISTS itens_pedido (
     pedido_id UUID NOT NULL REFERENCES pedidos(id) ON DELETE CASCADE,
     assento_id UUID NOT NULL REFERENCES assentos(id) ON DELETE RESTRICT,
     preco_unitario DECIMAL(10, 2) NOT NULL CHECK (preco_unitario >= 0)
+);
+
+-- 7b. Tabela: RESERVAS (projeção do serviço de pedidos alimentada por reservations.events)
+-- Sem chave estrangeira para assentos: o dono dos assentos é o inventário, e esta tabela é só uma cópia de leitura.
+CREATE TABLE IF NOT EXISTS reservas (
+    assento_id UUID PRIMARY KEY,
+    usuario_id UUID NOT NULL,
+    sessao_id UUID NOT NULL,
+    setor VARCHAR(100) NOT NULL,
+    linha VARCHAR(10) NOT NULL,
+    numero INT NOT NULL,
+    preco DECIMAL(10, 2) NOT NULL CHECK (preco >= 0),
+    held_until TIMESTAMPTZ NOT NULL,
+    status VARCHAR(50) NOT NULL CHECK (status IN ('ATIVA', 'LIBERADA', 'EXPIRADA')),
+    atualizado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 -- 8. Tabela: PAGAMENTOS
@@ -112,7 +131,7 @@ CREATE TABLE IF NOT EXISTS ingressos (
     assento_id UUID NOT NULL REFERENCES assentos(id) ON DELETE RESTRICT,
     usuario_id UUID NOT NULL REFERENCES usuarios(id) ON DELETE RESTRICT,
     codigo_resgate VARCHAR(20) UNIQUE NOT NULL,
-    qr_code_signature VARCHAR(255) NOT NULL,
+    qr_code_signature TEXT NOT NULL,
     pdf_url TEXT,
     status VARCHAR(50) NOT NULL DEFAULT 'VALIDO' CHECK (status IN ('VALIDO', 'UTILIZADO', 'CANCELADO')),
     emitido_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -136,27 +155,66 @@ CREATE TABLE IF NOT EXISTS processed_events (
     PRIMARY KEY (event_id, consumer_group)
 );
 
+-- 13. Tabela: NOTIFICACOES (registro do disparo multicanal de comprovantes)
+CREATE TABLE IF NOT EXISTS notificacoes (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    usuario_id UUID NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+    canal VARCHAR(20) NOT NULL CHECK (canal IN ('EMAIL', 'WEBSOCKET')),
+    tipo VARCHAR(50) NOT NULL,
+    destinatario VARCHAR(255) NOT NULL,
+    referencia_id UUID,
+    status VARCHAR(20) NOT NULL CHECK (status IN ('ENVIADO', 'FALHOU')),
+    criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 14. Tabela: METRICAS_DIARIAS (agregação contínua do consumidor analytics-group)
+CREATE TABLE IF NOT EXISTS metricas_diarias (
+    metrica VARCHAR(100) NOT NULL,
+    dia DATE NOT NULL,
+    valor DECIMAL(14, 2) NOT NULL DEFAULT 0,
+    PRIMARY KEY (metrica, dia)
+);
+
+-- 15. Tabela: AUDITORIA_LOGS (auditoria de credenciais e gestão cadastral)
+CREATE TABLE IF NOT EXISTS auditoria_logs (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    usuario_id UUID REFERENCES usuarios(id) ON DELETE SET NULL,
+    email VARCHAR(255) NOT NULL,
+    acao VARCHAR(50) NOT NULL,
+    recurso VARCHAR(255),
+    ip VARCHAR(64),
+    sucesso BOOLEAN NOT NULL,
+    criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 -- ÍNDICES DE ALTA PERFORMANCE
 CREATE INDEX IF NOT EXISTS idx_assentos_sessao ON assentos(sessao_id);
+CREATE INDEX IF NOT EXISTS idx_assentos_lote ON assentos(lote_id);
+CREATE INDEX IF NOT EXISTS idx_eventos_organizador ON eventos(organizador_id);
 CREATE INDEX IF NOT EXISTS idx_assentos_status ON assentos(status);
+CREATE INDEX IF NOT EXISTS idx_assentos_held ON assentos(held_ate) WHERE status = 'HELD';
 CREATE INDEX IF NOT EXISTS idx_pedidos_usuario ON pedidos(usuario_id);
 CREATE INDEX IF NOT EXISTS idx_pedidos_status ON pedidos(status);
+CREATE INDEX IF NOT EXISTS idx_itens_assento ON itens_pedido(assento_id);
+CREATE INDEX IF NOT EXISTS idx_reservas_usuario ON reservas(usuario_id) WHERE status = 'ATIVA';
 CREATE INDEX IF NOT EXISTS idx_outbox_unprocessed ON outbox_events(criado_em) WHERE processed = FALSE;
 CREATE INDEX IF NOT EXISTS idx_ingressos_usuario ON ingressos(usuario_id);
 CREATE INDEX IF NOT EXISTS idx_ingressos_codigo ON ingressos(codigo_resgate);
 CREATE INDEX IF NOT EXISTS idx_checkin_ingresso ON checkin_logs(ingresso_id);
+CREATE INDEX IF NOT EXISTS idx_auditoria_data ON auditoria_logs(criado_em DESC);
 
 -- SEED INICIAL DE DADOS PARA DEMONSTRAÇÃO
-INSERT INTO usuarios (id, nome, email, senha_hash, role) VALUES
-('11111111-1111-1111-1111-111111111111', 'Admin PulsePass', 'admin@pulsepass.com', '$2b$10$wN1QyZ/oIq6uD8kXyT1kVeLp9eK4cM3gN2qR8sT1uV0wXyZ123456', 'ADMIN'),
-('22222222-2222-2222-2222-222222222222', 'Organizador Arena', 'organizador@arenapoa.com.br', '$2b$10$wN1QyZ/oIq6uD8kXyT1kVeLp9eK4cM3gN2qR8sT1uV0wXyZ123456', 'ORGANIZER'),
-('33333333-3333-3333-3333-333333333333', 'Operador Portaria 1', 'portaria@arenapoa.com.br', '$2b$10$wN1QyZ/oIq6uD8kXyT1kVeLp9eK4cM3gN2qR8sT1uV0wXyZ123456', 'OPERATOR'),
-('44444444-4444-4444-4444-444444444444', 'Lucas Oliveira (Cliente)', 'lucas@cliente.com', '$2b$10$wN1QyZ/oIq6uD8kXyT1kVeLp9eK4cM3gN2qR8sT1uV0wXyZ123456', 'CLIENT')
+-- Mesmos ids e e-mails dos usuários do realm importado no Keycloak (senha de demonstração: pulsepass123)
+INSERT INTO usuarios (id, nome, email, role) VALUES
+('11111111-1111-1111-1111-111111111111', 'Juliana Mendes', 'admin@pulsepass.com', 'ADMIN'),
+('22222222-2222-2222-2222-222222222222', 'Marcos Valente', 'organizador@arenapoa.com.br', 'ORGANIZER'),
+('33333333-3333-3333-3333-333333333333', 'Rafael Souza', 'portaria@arenapoa.com.br', 'OPERATOR'),
+('44444444-4444-4444-4444-444444444444', 'Lucas Oliveira', 'lucas@cliente.com', 'CLIENT')
 ON CONFLICT (email) DO NOTHING;
 
-INSERT INTO eventos (id, organizador_id, titulo, descricao, local, banner_url, status) VALUES
-('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '22222222-2222-2222-2222-222222222222', 'Final Libertadores 2026: Grêmio vs Flamengo', 'A grande decisão do continente ao vivo no estádio mais moderno do sul do Brasil.', 'Arena do Grêmio - Porto Alegre, RS', 'https://images.unsplash.com/photo-1508098682722-e99c43a406b2', 'PUBLICADO'),
-('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', '22222222-2222-2222-2222-222222222222', 'Festival Pulse Sound 2026', 'Dois dias de música eletrônica, rock alternativo e experiências imersivas.', 'Estádio Beira-Rio - Porto Alegre, RS', 'https://images.unsplash.com/photo-1470225620780-dba8ba36b745', 'PUBLICADO')
+INSERT INTO eventos (id, organizador_id, titulo, descricao, local, banner_url, categoria, status) VALUES
+('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '22222222-2222-2222-2222-222222222222', 'Final Libertadores 2026: Grêmio vs Flamengo', 'A grande decisão do continente ao vivo no estádio mais moderno do sul do Brasil.', 'Arena do Grêmio - Porto Alegre, RS', 'https://images.unsplash.com/photo-1508098682722-e99c43a406b2', 'Esporte', 'PUBLICADO'),
+('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', '22222222-2222-2222-2222-222222222222', 'Festival Pulse Sound 2026', 'Dois dias de música eletrônica, rock alternativo e experiências imersivas.', 'Estádio Beira-Rio - Porto Alegre, RS', 'https://images.unsplash.com/photo-1470225620780-dba8ba36b745', 'Música', 'RASCUNHO')
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO sessoes (id, evento_id, data_inicio, data_fim) VALUES
@@ -165,8 +223,8 @@ INSERT INTO sessoes (id, evento_id, data_inicio, data_fim) VALUES
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO lotes (id, sessao_id, nome, preco_base, capacidade_total, ingressos_vendidos, fim_vendas) VALUES
-('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', 'cccccccc-cccc-cccc-cccc-cccccccccccc', 'Lote 1 - Cadeira Inferior', 350.00, 5000, 120, NOW() + INTERVAL '9 days'),
-('ffffffff-ffff-ffff-ffff-ffffffffffff', 'cccccccc-cccc-cccc-cccc-cccccccccccc', 'Lote 1 - Camarote VIP', 850.00, 500, 45, NOW() + INTERVAL '9 days')
+('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', 'cccccccc-cccc-cccc-cccc-cccccccccccc', 'Lote 1 - Cadeira Inferior', 350.00, 80, 0, NOW() + INTERVAL '9 days'),
+('ffffffff-ffff-ffff-ffff-ffffffffffff', 'cccccccc-cccc-cccc-cccc-cccccccccccc', 'Lote 1 - Camarote VIP', 850.00, 40, 0, NOW() + INTERVAL '9 days')
 ON CONFLICT (id) DO NOTHING;
 
 -- Geração de Matriz de Assentos para a Sessão 1
@@ -178,18 +236,21 @@ DECLARE
     linha_item TEXT;
     num_item INT;
     seat_price DECIMAL;
+    seat_lot UUID;
 BEGIN
     FOREACH setor_item IN ARRAY setores LOOP
         IF setor_item = 'Camarote Central' THEN
             seat_price := 850.00;
+            seat_lot := 'ffffffff-ffff-ffff-ffff-ffffffffffff';
         ELSE
             seat_price := 350.00;
+            seat_lot := 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee';
         END IF;
 
         FOREACH linha_item IN ARRAY linhas LOOP
             FOR num_item IN 1..10 LOOP
-                INSERT INTO assentos (sessao_id, setor, linha, numero, preco, status)
-                VALUES ('cccccccc-cccc-cccc-cccc-cccccccccccc', setor_item, linha_item, num_item, seat_price, 'AVAILABLE')
+                INSERT INTO assentos (sessao_id, lote_id, setor, linha, numero, preco, status)
+                VALUES ('cccccccc-cccc-cccc-cccc-cccccccccccc', seat_lot, setor_item, linha_item, num_item, seat_price, 'AVAILABLE')
                 ON CONFLICT (sessao_id, setor, linha, numero) DO NOTHING;
             END LOOP;
         END LOOP;

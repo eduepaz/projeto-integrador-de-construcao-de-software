@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>PulsePass: Comprovante de Entrega do Pacote 4 (Produto Completo)</title>
+<style>
+@page {
+    size: A4;
+    margin: 0;
+}
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+body {
+    font-family: 'Noto Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    color: #1e293b;
+    background: #ffffff;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+}
+.page {
+    width: 210mm;
+    height: 297mm;
+    padding: 21mm 24mm 16mm 24mm;
+    position: relative;
+    page-break-after: always;
+    overflow: hidden;
+    background: #ffffff;
+}
+.page:last-child {
+    page-break-after: avoid;
+}
+
+/* Header PUCRS */
+.inst-header {
+    font-size: 8.5pt;
+    font-weight: 700;
+    color: #64748b;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    line-height: 1.35;
+}
+.inst-header .sub {
+    margin-top: 1px;
+}
+
+/* Titles */
+.doc-title {
+    font-size: 18.5pt;
+    font-weight: 800;
+    color: #1e1b4b;
+    margin-top: 10px;
+    letter-spacing: -0.3px;
+    line-height: 1.2;
+}
+.doc-subtitle {
+    font-size: 10.5pt;
+    font-weight: 700;
+    color: #4f46e5;
+    margin-top: 3px;
+    margin-bottom: 12px;
+    line-height: 1.3;
+}
+
+/* Official Links Box */
+.links-box {
+    background-color: #f8fafc;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    padding: 9px 14px;
+    margin-bottom: 13px;
+}
+.links-title {
+    font-size: 10.5pt;
+    font-weight: 700;
+    color: #0f172a;
+    margin-bottom: 6px;
+}
+.link-row {
+    margin-bottom: 4px;
+    font-size: 9pt;
+}
+.link-row:last-child {
+    margin-bottom: 0;
+}
+.link-label {
+    font-weight: 700;
+    color: #334155;
+    margin-bottom: 1px;
+}
+.link-url {
+    color: #2563eb;
+    text-decoration: underline;
+    font-weight: 700;
+    word-break: break-all;
+}
+
+/* Section Header */
+.section-title {
+    font-size: 14pt;
+    font-weight: 800;
+    color: #1e1b4b;
+    margin-bottom: 4px;
+}
+.section-desc {
+    font-size: 8.75pt;
+    color: #475569;
+    line-height: 1.45;
+    margin-bottom: 11px;
+}
+
+/* Table */
+.deliverables-table {
+    width: 100%;
+    border-collapse: collapse;
+}
+.deliverables-table th {
+    background-color: #ede9fe;
+    color: #3730a3;
+    font-size: 9.2pt;
+    font-weight: 700;
+    text-align: left;
+    padding: 8px 10px;
+    border-bottom: 2px solid #cbd5e1;
+}
+.deliverables-table td {
+    padding: 9px 10px;
+    border-bottom: 1px solid #cbd5e1;
+    vertical-align: top;
+    font-size: 8.5pt;
+    line-height: 1.42;
+}
+.col-item {
+    width: 21%;
+}
+.col-repo {
+    width: 27%;
+}
+.col-desc {
+    width: 52%;
+}
+
+.item-name {
+    font-weight: 700;
+    color: #1e293b;
+    font-size: 9pt;
+    line-height: 1.3;
+}
+.item-tag {
+    font-weight: 700;
+    color: #4f46e5;
+    font-size: 8pt;
+    margin-top: 3px;
+}
+.repo-path {
+    font-family: 'Liberation Mono', monospace;
+    font-weight: 700;
+    color: #0f172a;
+    font-size: 8pt;
+    line-height: 1.35;
+    word-break: break-word;
+    text-decoration: none;
+    display: block;
+}
+.repo-path:hover {
+    text-decoration: underline;
+}
+.repo-section {
+    color: #475569;
+    font-style: italic;
+    font-size: 8pt;
+    margin-top: 2px;
+    line-height: 1.3;
+}
+.repo-link {
+    display: inline-block;
+    color: #2563eb;
+    font-weight: 700;
+    text-decoration: underline;
+    font-size: 8pt;
+    margin-top: 4px;
+}
+.desc-text {
+    color: #1e293b;
+    font-size: 8.25pt;
+    line-height: 1.4;
+}
+.desc-text strong {
+    color: #0f172a;
+}
+.desc-text code {
+    font-family: 'Liberation Mono', monospace;
+    font-size: 7.6pt;
+    background: #f1f5f9;
+    padding: 1px 3px;
+    border-radius: 3px;
+    color: #0f172a;
+}
+
+/* Complementary Docs */
+.comp-docs {
+    margin-top: 14px;
+    font-size: 8.5pt;
+    line-height: 1.5;
+}
+.comp-title {
+    font-weight: 700;
+    color: #1e293b;
+    margin-bottom: 6px;
+    font-size: 9pt;
+}
+.comp-list {
+    list-style: none;
+    padding-left: 0;
+}
+.comp-list li {
+    margin-bottom: 3.5px;
+    color: #1e293b;
+}
+.comp-list strong {
+    color: #1e293b;
+}
+.comp-list .code {
+    font-family: 'Liberation Mono', monospace;
+    font-weight: 700;
+    color: #0f172a;
+    font-size: 8pt;
+}
+.comp-list a {
+    color: #2563eb;
+    text-decoration: underline;
+    font-weight: 700;
+}
+
+/* Footer elements */
+.footer-note {
+    margin-top: 16px;
+    text-align: center;
+    font-size: 8.25pt;
+    color: #64748b;
+}
+.page-num {
+    position: absolute;
+    bottom: 16mm;
+    right: 24mm;
+    font-size: 9.5pt;
+    color: #1e293b;
+    font-weight: 500;
+}
+
+.page-intro {
+    font-size: 8.75pt;
+    color: #334155;
+    line-height: 1.5;
+    margin-bottom: 12px;
+}
+.section-title.spaced {
+    margin-top: 18px;
+}
+.demo-line {
+    font-size: 8.5pt;
+    color: #0f172a;
+}
+</style>
+</head>
+<body>
+
+<!-- PAGE 1 -->
+<div class="page">
+    <div class="inst-header">
+        <div>PONTIFÍCIA UNIVERSIDADE CATÓLICA DO RIO GRANDE DO SUL · PUCRS</div>
+        <div class="sub">ESCOLA POLITÉCNICA | CONSTRUÇÃO DE SOFTWARE · 2026/2</div>
+    </div>
+
+    <div class="doc-title">PulsePass · Plataforma de Megaeventos</div>
+    <div class="doc-subtitle">Comprovante de entrega: Pacote 4 (Produto completo)</div>
+
+    <div class="links-box">
+        <div class="links-title">Links do projeto e ambiente de execução</div>
+        <div class="link-row">
+            <span class="link-label">Repositório GitHub (branch develop, produto completo):</span>
+            <a class="link-url" href="https://github.com/eduepaz/projeto-integrador-de-construcao-de-software/tree/develop/">https://github.com/eduepaz/projeto-integrador-de-construcao-de-software/tree/develop</a>
+        </div>
+        <div class="link-row">
+            <span class="link-label">Ambiente local (<code>cd app_build && docker compose up -d --build</code>):</span>
+            <span class="demo-line">SPA e API gateway: <strong>http://localhost:5173</strong> | Kafka UI: <strong>:8080</strong> | Keycloak: <strong>:8085</strong> | E-mails (Mailhog): <strong>:8025</strong></span>
+        </div>
+        <div class="link-row">
+            <span class="link-label">Contas de demonstração (senha pulsepass123):</span>
+            <span class="demo-line">lucas@cliente.com · organizador@arenapoa.com.br · portaria@arenapoa.com.br · admin@pulsepass.com</span>
+        </div>
+        <div class="link-row">
+            <span class="link-label">Protótipo interativo do Pacote 1 (Figma Make):</span>
+            <a class="link-url" href="https://yoyo-jump-80482055.figma.site">https://yoyo-jump-80482055.figma.site</a>
+        </div>
+    </div>
+
+    <div class="section-title">Frentes funcionais do enunciado</div>
+    <div class="section-desc">
+        O enunciado pede o link do repositório com o produto completo e a documentação dos Pacotes 1 e 2 atualizada. As tabelas abaixo ligam cada frente funcional e cada aspecto de arquitetura ao código que a implementa. O índice completo fica em <code>docs/pacote-4/README.md</code>, junto com um roteiro de demonstração.
+    </div>
+
+    <table class="deliverables-table">
+        <thead>
+            <tr>
+                <th class="col-item">Frente funcional</th>
+                <th class="col-repo">Caminho no repositório</th>
+                <th class="col-desc">O que foi implementado</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td class="col-item">
+                    <div class="item-name">1. Identidade e governança</div>
+                    <div class="item-tag">Keycloak, RBAC e auditoria</div>
+                </td>
+                <td class="col-repo">
+                    <a class="repo-path" href="https://github.com/eduepaz/projeto-integrador-de-construcao-de-software/blob/develop/app_build/backend/src/application/use-cases/auth-use-case.ts">app_build/backend/src/<br>application/use-cases/<br>auth-use-case.ts</a>
+                    <div class="repo-section">(login, sessão e gestão de usuários)</div>
+                    <a class="repo-link" href="https://github.com/eduepaz/projeto-integrador-de-construcao-de-software/blob/develop/app_build/backend/src/application/use-cases/auth-use-case.ts">Ver no GitHub →</a>
+                </td>
+                <td class="col-desc desc-text">
+                    O Keycloak 24 roda no compose com o realm <code>pulsepass</code> importado. Cada serviço valida o access token RS256 pelas chaves públicas do realm. O refresh token fica no Redis sob um id de sessão, e o navegador guarda só esse id. Os quatro papéis (Cliente, Organizador, Operador, Admin) vêm do token. Logins, falhas, cadastros e desativações ficam em <code>auditoria_logs</code>, e o admin cadastra organizadores e operadores pela tela Usuários.
+                </td>
+            </tr>
+            <tr>
+                <td class="col-item">
+                    <div class="item-name">2. Inventário e concorrência</div>
+                    <div class="item-tag">Lotes, mapa de assentos e zero overselling</div>
+                </td>
+                <td class="col-repo">
+                    <a class="repo-path" href="https://github.com/eduepaz/projeto-integrador-de-construcao-de-software/blob/develop/app_build/backend/src/application/use-cases/seat-reservation-use-case.ts">app_build/backend/src/<br>application/use-cases/<br>seat-reservation-use-case.ts</a>
+                    <div class="repo-section">(reserva, expiração e organizador)</div>
+                    <a class="repo-link" href="https://github.com/eduepaz/projeto-integrador-de-construcao-de-software/blob/develop/app_build/backend/src/application/use-cases/seat-reservation-use-case.ts">Ver no GitHub →</a>
+                </td>
+                <td class="col-desc desc-text">
+                    A reserva passa por duas barreiras: o lock <code>SET NX PX 600000</code> no Redis e um <code>UPDATE</code> que só muda assento <code>AVAILABLE</code>. Um worker devolve as reservas vencidas e publica <code>reservation.expired</code>. Pagamento aprovado marca o assento como vendido; pedido cancelado ou expirado devolve o assento. O organizador cria evento, sessão, lote e mapa de assentos limitado à capacidade do lote. O catálogo é lido do Redis, com cache de 30 s.
+                </td>
+            </tr>
+            <tr>
+                <td class="col-item">
+                    <div class="item-name">3. Transações e checkout</div>
+                    <div class="item-tag">FSM, Idempotency-Key, outbox e gateway</div>
+                </td>
+                <td class="col-repo">
+                    <a class="repo-path" href="https://github.com/eduepaz/projeto-integrador-de-construcao-de-software/blob/develop/app_build/backend/src/application/use-cases/checkout-use-case.ts">app_build/backend/src/<br>application/use-cases/<br>checkout-use-case.ts</a>
+                    <div class="repo-section">(checkout, pagamento e webhook)</div>
+                    <a class="repo-link" href="https://github.com/eduepaz/projeto-integrador-de-construcao-de-software/blob/develop/app_build/backend/src/application/use-cases/checkout-use-case.ts">Ver no GitHub →</a>
+                </td>
+                <td class="col-desc desc-text">
+                    O pedido segue a FSM <code>CRIADO → RESERVADO → AGUARDANDO_PAGAMENTO → PAGO</code>, com saídas para <code>EXPIRADO</code> e <code>CANCELADO</code>. O checkout aceita só assentos com reserva ativa do próprio cliente e cobra o preço do inventário. Checkout e pagamento exigem <code>Idempotency-Key</code>, guardada 24 h no Redis. O contêiner <code>payment-gateway</code> simula o adquirente e responde por webhook assinado em HMAC-SHA256. Pagamento que chega depois da expiração é estornado.
+                </td>
+            </tr>
+        </tbody>
+    </table>
+
+    <div class="footer-note">
+        PulsePass © 2026 · Disciplina de Construção de Software · Escola Politécnica / PUCRS
+    </div>
+
+    <div class="page-num">1</div>
+</div>
+
+<!-- PAGE 2 -->
+<div class="page">
+    <table class="deliverables-table">
+        <thead>
+            <tr>
+                <th class="col-item">Frente funcional</th>
+                <th class="col-repo">Caminho no repositório</th>
+                <th class="col-desc">O que foi implementado</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td class="col-item">
+                    <div class="item-name">4. Mensageria e despacho</div>
+                    <div class="item-tag">Ingresso em PDF e notificações</div>
+                </td>
+                <td class="col-repo">
+                    <a class="repo-path" href="https://github.com/eduepaz/projeto-integrador-de-construcao-de-software/blob/develop/app_build/backend/src/application/use-cases/ticket-issuance-use-case.ts">app_build/backend/src/<br>application/use-cases/<br>ticket-issuance-use-case.ts</a>
+                    <div class="repo-section">(emissão, check-in e e-mail)</div>
+                    <a class="repo-link" href="https://github.com/eduepaz/projeto-integrador-de-construcao-de-software/blob/develop/app_build/backend/src/application/use-cases/ticket-issuance-use-case.ts">Ver no GitHub →</a>
+                </td>
+                <td class="col-desc desc-text">
+                    A emissão consome <code>payments.events</code> e gera um ingresso por assento, com QR Code assinado em HMAC-SHA256. O PDF traz o QR Code e o carimbo de tempo da emissão. O comprovante de pagamento e o ingresso em anexo saem por e-mail (Mailhog no ambiente local), e o navegador do comprador recebe o aviso pelo WebSocket. Na portaria, o operador lê o QR Code ou digita o código de resgate; a segunda leitura do mesmo ingresso é negada.
+                </td>
+            </tr>
+            <tr>
+                <td class="col-item">
+                    <div class="item-name">5. Análise e operações</div>
+                    <div class="item-tag">Telemetria e painéis em tempo real</div>
+                </td>
+                <td class="col-repo">
+                    <a class="repo-path" href="https://github.com/eduepaz/projeto-integrador-de-construcao-de-software/blob/develop/app_build/backend/src/application/use-cases/analytics-event-handler.ts">app_build/backend/src/<br>application/use-cases/<br>analytics-event-handler.ts</a>
+                    <div class="repo-section">(agregação e painel)</div>
+                    <a class="repo-link" href="https://github.com/eduepaz/projeto-integrador-de-construcao-de-software/blob/develop/app_build/backend/src/application/use-cases/analytics-event-handler.ts">Ver no GitHub →</a>
+                </td>
+                <td class="col-desc desc-text">
+                    A SPA envia visitas e seleções de assento para <code>telemetry.events</code>. O consumidor <code>analytics-group</code> lê os cinco tópicos e soma contadores diários em <code>metricas_diarias</code>. As telas de Operação e Admin mostram o funil, a receita, os check-ins e um feed de eventos que chega pelo WebSocket.
+                </td>
+            </tr>
+        </tbody>
+    </table>
+
+    <div class="section-title spaced">Arquitetura, testes e DevOps</div>
+    <div class="section-desc">
+        Aspectos de arquitetura e design de sistemas exigidos no enunciado.
+    </div>
+    <table class="deliverables-table">
+        <thead>
+            <tr>
+                <th class="col-item">Aspecto</th>
+                <th class="col-repo">Caminho no repositório</th>
+                <th class="col-desc">O que foi implementado</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td class="col-item">
+                    <div class="item-name">6. Microsserviços e Kafka</div>
+                    <div class="item-tag">Seis serviços, cinco tópicos</div>
+                </td>
+                <td class="col-repo">
+                    <a class="repo-path" href="https://github.com/eduepaz/projeto-integrador-de-construcao-de-software/tree/develop/app_build/backend/src/services">app_build/backend/src/services/<br>app_build/docker-compose.yml</a>
+                    <div class="repo-section">(um contêiner por serviço)</div>
+                    <a class="repo-link" href="https://github.com/eduepaz/projeto-integrador-de-construcao-de-software/tree/develop/app_build/backend/src/services">Ver no GitHub →</a>
+                </td>
+                <td class="col-desc desc-text">
+                    Serviços <code>iam</code>, <code>catalog</code>, <code>orders</code>, <code>ticketing</code>, <code>analytics</code> e <code>realtime</code>, cada um no próprio contêiner a partir da mesma imagem. O Nginx do frontend roteia cada prefixo de URL para o serviço dono. Cada serviço publica pelo outbox só os eventos que ele grava, com chave de partição igual ao id do agregado.
+                </td>
+            </tr>
+            <tr>
+                <td class="col-item">
+                    <div class="item-name">7. Escrita dupla e idempotência no consumo</div>
+                    <div class="item-tag">Outbox e processed_events</div>
+                </td>
+                <td class="col-repo">
+                    <a class="repo-path" href="https://github.com/eduepaz/projeto-integrador-de-construcao-de-software/tree/develop/app_build/backend/src/infrastructure/messaging">app_build/backend/src/<br>infrastructure/messaging/</a>
+                    <div class="repo-section">(worker do outbox e consumidor)</div>
+                    <a class="repo-link" href="https://github.com/eduepaz/projeto-integrador-de-construcao-de-software/tree/develop/app_build/backend/src/infrastructure/messaging">Ver no GitHub →</a>
+                </td>
+                <td class="col-desc desc-text">
+                    Estado e evento são gravados na mesma transação. O worker trava o lote com <code>FOR UPDATE SKIP LOCKED</code> e só marca o evento como publicado depois do <code>acks=all</code>; com o Kafka fora do ar, o evento continua pendente. Os consumidores gravam <code>processed_events</code> e o efeito na mesma transação, então a reentrega de um evento é descartada.
+                </td>
+            </tr>
+        </tbody>
+    </table>
+
+    <div class="footer-note">
+        PulsePass © 2026 · Disciplina de Construção de Software · Escola Politécnica / PUCRS
+    </div>
+
+    <div class="page-num">2</div>
+</div>
+
+<!-- PAGE 3 -->
+<div class="page">
+    <table class="deliverables-table">
+        <thead>
+            <tr>
+                <th class="col-item">Aspecto</th>
+                <th class="col-repo">Caminho no repositório</th>
+                <th class="col-desc">O que foi implementado</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td class="col-item">
+                    <div class="item-name">8. Pirâmide de testes</div>
+                    <div class="item-tag">Unitários, integração e carga</div>
+                </td>
+                <td class="col-repo">
+                    <a class="repo-path" href="https://github.com/eduepaz/projeto-integrador-de-construcao-de-software/tree/develop/app_build/backend/src/tests">app_build/backend/src/tests/<br>app_build/load-tests/</a>
+                    <div class="repo-section">(Vitest, Testcontainers e k6)</div>
+                    <a class="repo-link" href="https://github.com/eduepaz/projeto-integrador-de-construcao-de-software/tree/develop/app_build/backend/src/tests">Ver no GitHub →</a>
+                </td>
+                <td class="col-desc desc-text">
+                    114 testes unitários com <strong>96,2%</strong> de cobertura de linhas em domínio e aplicação (a FSM tem 100%). Os testes de integração sobem PostgreSQL, Redis e Kafka reais com Testcontainers e cobrem 25 clientes disputando o mesmo assento, o outbox com o broker parado, a compra completa, a reentrega de evento e a expiração. O teste de carga (bônus) usa k6, com metas de p95 de 100 ms no catálogo e 500 ms na reserva.
+                </td>
+            </tr>
+            <tr>
+                <td class="col-item">
+                    <div class="item-name">9. CI/CD, Docker Compose e GCS</div>
+                    <div class="item-tag">GitHub Actions em 5 estágios</div>
+                </td>
+                <td class="col-repo">
+                    <a class="repo-path" href="https://github.com/eduepaz/projeto-integrador-de-construcao-de-software/blob/develop/.github/workflows/ci.yml">.github/workflows/ci.yml<br>app_build/docker-compose.yml</a>
+                    <div class="repo-section">(pipeline e orquestração)</div>
+                    <a class="repo-link" href="https://github.com/eduepaz/projeto-integrador-de-construcao-de-software/blob/develop/.github/workflows/ci.yml">Ver no GitHub →</a>
+                </td>
+                <td class="col-desc desc-text">
+                    A cada pull request e push em <code>develop</code> ou <code>main</code>, a pipeline roda ESLint e typecheck, os testes unitários com limite de 70%, a integração com Testcontainers, o build das imagens com scan do Trivy e a validação do compose. O compose sobe 16 serviços, entre eles Kafka UI, Keycloak e Mailhog. O Pacote 4 foi feito na branch <code>feature/pacote-4-produto-completo</code>, com 21 commits no padrão Conventional Commits.
+                </td>
+            </tr>
+        </tbody>
+    </table>
+
+    <div class="section-title spaced">Documentação dos Pacotes 1 e 2 atualizada</div>
+    <div class="section-desc">
+        As especificações descreviam itens que o código do Pacote 3 não implementava, e o Pacote 4 mudou parte do desenho. Os documentos foram corrigidos para descrever o sistema como ele roda hoje.
+    </div>
+    <table class="deliverables-table">
+        <thead>
+            <tr>
+                <th class="col-item">Documento</th>
+                <th class="col-repo">Caminho no repositório</th>
+                <th class="col-desc">O que foi implementado</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td class="col-item">
+                    <div class="item-name">10. Pacote 1 atualizado</div>
+                    <div class="item-tag">Processo com IA no Pacote 4</div>
+                </td>
+                <td class="col-repo">
+                    <a class="repo-path" href="https://github.com/eduepaz/projeto-integrador-de-construcao-de-software/blob/develop/docs/pacote-1/Technical_Specification_Pacote_1.md">docs/pacote-1/<br>Technical_Specification_<br>Pacote_1.md</a>
+                    <div class="repo-section">(seção 1.3 e índice)</div>
+                    <a class="repo-link" href="https://github.com/eduepaz/projeto-integrador-de-construcao-de-software/blob/develop/docs/pacote-1/Technical_Specification_Pacote_1.md">Ver no GitHub →</a>
+                </td>
+                <td class="col-desc desc-text">
+                    A seção 1.3 descreve o ciclo do Pacote 4. O Claude Code (Anthropic) atuou como <code>@engineer</code> e <code>@qa</code>: levantou as lacunas entre o enunciado e o código, e as decisões estruturais (microsserviços e Keycloak) passaram pela aprovação de um integrante antes de começar. Cada mudança virou um commit com testes. O índice do Pacote 1 teve os links corrigidos para as seções certas, e as 24 telas do protótipo agora consomem a API real em <code>app_build/frontend</code>.
+                </td>
+            </tr>
+            <tr>
+                <td class="col-item">
+                    <div class="item-name">11. Pacote 2 atualizado</div>
+                    <div class="item-tag">C4, DER, Kafka, pipeline e stack</div>
+                </td>
+                <td class="col-repo">
+                    <a class="repo-path" href="https://github.com/eduepaz/projeto-integrador-de-construcao-de-software/blob/develop/production_artifacts/Technical_Specification.md">production_artifacts/<br>Technical_Specification.md</a>
+                    <div class="repo-section">(seções 2 a 8 e nova seção 11)</div>
+                    <a class="repo-link" href="https://github.com/eduepaz/projeto-integrador-de-construcao-de-software/blob/develop/production_artifacts/Technical_Specification.md">Ver no GitHub →</a>
+                </td>
+                <td class="col-desc desc-text">
+                    O C4 nível 2 mostra os contêineres reais do compose, e o nível 3 detalha orders, catalog e ticketing com as classes do código. O DER ganhou as tabelas <code>reservas</code>, <code>notificacoes</code>, <code>metricas_diarias</code> e <code>auditoria_logs</code>, com o serviço dono de cada uma. A tabela de tópicos lista produtores, grupos consumidores e os 12 tipos de evento. A seção 11 explica cada mudança de desenho, por exemplo a troca do banco por serviço previsto no Pacote 2 por um banco compartilhado em que cada tabela tem um serviço dono.
+                </td>
+            </tr>
+        </tbody>
+    </table>
+
+    <div class="comp-docs">
+        <div class="comp-title">Documentos complementares no repositório:</div>
+        <ul class="comp-list">
+            <li>• Índice do Pacote 4 e roteiro de demonstração: <a class="code" href="https://github.com/eduepaz/projeto-integrador-de-construcao-de-software/blob/develop/docs/pacote-4/README.md">docs/pacote-4/README.md</a></li>
+            <li>• Guia de arquitetura e execução: <a class="code" href="https://github.com/eduepaz/projeto-integrador-de-construcao-de-software/blob/develop/app_build/docs/ARCHITECTURE.md">app_build/docs/ARCHITECTURE.md</a></li>
+            <li>• Especificação geral (guia de execução revisado): <a class="code" href="https://github.com/eduepaz/projeto-integrador-de-construcao-de-software/blob/develop/ESPECIFICACAO_PROJETO.md">ESPECIFICACAO_PROJETO.md</a></li>
+            <li>• Realm do Keycloak: <a class="code" href="https://github.com/eduepaz/projeto-integrador-de-construcao-de-software/blob/develop/app_build/infrastructure/keycloak/realm-pulsepass.json">app_build/infrastructure/keycloak/realm-pulsepass.json</a></li>
+            <li>• Schema do banco: <a class="code" href="https://github.com/eduepaz/projeto-integrador-de-construcao-de-software/blob/develop/app_build/infrastructure/postgres/init-schemas.sql">app_build/infrastructure/postgres/init-schemas.sql</a></li>
+            <li>• Entregas anteriores: <a href="https://github.com/eduepaz/projeto-integrador-de-construcao-de-software/blob/main/Pacote_1_Entregaveis_PulsePass.pdf">Pacote 1 (PDF)</a> | <a href="https://github.com/eduepaz/projeto-integrador-de-construcao-de-software/blob/main/Pacote_2_Entregaveis_PulsePass.pdf">Pacote 2 (PDF)</a> | <a href="https://github.com/eduepaz/projeto-integrador-de-construcao-de-software/blob/main/Pacote_3_Entregaveis_PulsePass.pdf">Pacote 3 (PDF)</a></li>
+        </ul>
+    </div>
+
+    <div class="footer-note">
+        PulsePass © 2026 · Disciplina de Construção de Software · Escola Politécnica / PUCRS
+    </div>
+
+    <div class="page-num">3</div>
+</div>
+
+</body>
+</html>

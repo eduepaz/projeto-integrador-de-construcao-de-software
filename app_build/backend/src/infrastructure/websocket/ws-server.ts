@@ -1,5 +1,6 @@
 import { WebSocketServer, WebSocket } from 'ws';
-import { Server } from 'http';
+import { IncomingMessage, Server } from 'http';
+import { Audience, RealtimeDelivery } from '../../application/realtime-routing.js';
 
 export interface WsMessage {
   type: string;
@@ -7,53 +8,68 @@ export interface WsMessage {
   timestamp: string;
 }
 
+export interface RealtimeIdentity {
+  id: string;
+  role: string;
+}
+
+export type TokenVerifier = (token: string) => Promise<RealtimeIdentity>;
+
 export class RealtimeWsGateway {
   private wss: WebSocketServer | null = null;
-  private clients = new Set<WebSocket>();
+  private clients = new Map<WebSocket, RealtimeIdentity | null>();
 
-  public initialize(server: Server): void {
+  /**
+   * Conexão anônima recebe só o mapa de assentos. Com ?token=<access token> recebe também
+   * as mensagens do próprio usuário e, para equipe, o feed de atividades.
+   */
+  public initialize(server: Server, verify: TokenVerifier): void {
     this.wss = new WebSocketServer({ server, path: '/ws' });
 
-    this.wss.on('connection', (ws: WebSocket) => {
-      this.clients.add(ws);
-      console.log(`🔌 [WebSocket] Cliente conectado. Total ativos: ${this.clients.size}`);
+    this.wss.on('connection', async (ws: WebSocket, req: IncomingMessage) => {
+      const token = new URL(req.url || '/', 'http://localhost').searchParams.get('token');
+      let identity: RealtimeIdentity | null = null;
 
-      // Mensagem de boas-vindas
-      ws.send(JSON.stringify({
-        type: 'SYSTEM_CONNECTED',
-        payload: { message: 'Conectado ao barramento em tempo real do PulsePass' },
-        timestamp: new Date().toISOString()
-      }));
+      if (token) {
+        try {
+          identity = await verify(token);
+        } catch {
+          ws.close(4401, 'Token inválido ou expirado');
+          return;
+        }
+      }
 
-      ws.on('close', () => {
-        this.clients.delete(ws);
-        console.log(`🔌 [WebSocket] Cliente desconectado. Total ativos: ${this.clients.size}`);
-      });
+      this.clients.set(ws, identity);
+      this.send(ws, 'SYSTEM_CONNECTED', { authenticated: identity !== null, role: identity?.role ?? null });
 
-      ws.on('error', (err) => {
-        console.error('Erro na conexão WebSocket:', err);
-      });
+      ws.on('close', () => this.clients.delete(ws));
+      ws.on('error', (err) => console.error('Erro na conexão WebSocket:', err));
     });
   }
 
-  public broadcast(type: string, payload: any): void {
-    const message: WsMessage = {
-      type,
-      payload,
-      timestamp: new Date().toISOString(),
-    };
-
-    const data = JSON.stringify(message);
-
-    for (const client of this.clients) {
-      if (client.readyState === WebSocket.OPEN) {
-        client.send(data);
+  public deliver(delivery: RealtimeDelivery): void {
+    for (const [ws, identity] of this.clients) {
+      if (this.matches(delivery.audience, identity)) {
+        this.send(ws, delivery.type, delivery.payload);
       }
     }
   }
 
   public getActiveClientsCount(): number {
     return this.clients.size;
+  }
+
+  private matches(audience: Audience, identity: RealtimeIdentity | null): boolean {
+    if (audience.kind === 'all') return true;
+    if (!identity) return false;
+    if (audience.kind === 'user') return identity.id === audience.userId;
+    return audience.roles.includes(identity.role);
+  }
+
+  private send(ws: WebSocket, type: string, payload: any): void {
+    if (ws.readyState !== WebSocket.OPEN) return;
+    const message: WsMessage = { type, payload, timestamp: new Date().toISOString() };
+    ws.send(JSON.stringify(message));
   }
 }
 
