@@ -17,12 +17,12 @@ Abaixo está o sumário temático de cada um dos cinco tópicos obrigatórios ex
 
 ### 1. Descrição da Arquitetura no Modelo C4
 - **C4 Nível 1 – Diagrama de Contexto de Sistema:** Fronteiras da plataforma PulsePass, 4 personas de usuários (Comprador, Organizador, Operador de Portaria e Administrador) e sistemas externos integrados (Gateway de Pagamentos, Serviço de Mensageria/E-mails e Provedor OIDC/Keycloak).
-- **C4 Nível 2 – Diagrama de Contêineres:** Topologia física de microsserviços segregados (`iam-service`, `catalog-service`, `orders-service`, `ticketing-service`, `websocket-service`, `analytics-service`), SPA PulsePass Web, API Gateway / Reverse Proxy, bancos de dados PostgreSQL com schemas dedicados por serviço, Redis para locks de concorrência e TTL de 10 min, e cluster Apache Kafka (KRaft).
-- **C4 Nível 3 – Diagrama de Componentes:** Detalhamento arquitetural interno do **Orders & Checkout Service** (Controllers, Filtro de Idempotência, Use Cases, FSM de Pedidos, Repositórios ACID e Worker do Transactional Outbox) e do **Catalog & Inventory Service** (Distributed Lock Manager Redlock/Redis e Worker de Expiração).
+- **C4 Nível 2 – Diagrama de Contêineres:** Microsserviços `iam-service`, `catalog-service`, `orders-service`, `ticketing-service`, `analytics-service` e `realtime-service` (WebSocket), SPA servida pelo Nginx que também é o API gateway, Keycloak, PostgreSQL compartilhado com dono por tabela, Redis, Kafka KRaft, simulador de gateway de pagamento e Mailhog. Atualizado no Pacote 4 para refletir o `docker-compose.yml` real.
+- **C4 Nível 3 – Diagrama de Componentes:** Componentes internos do **orders-service** (controller, middlewares de autenticação, idempotência e assinatura, casos de uso, FSM, consumidor de reservas e worker do outbox), do **catalog-service** (lock Redis, worker de expiração, consumidor do inventário, cache) e do **ticketing-service** (emissão, check-in, PDF e notificações).
 - **Detalhamento:** **[Seção 2 da Especificação Técnica](../../production_artifacts/Technical_Specification.md#2-arquitetura-de-software-no-modelo-c4)**.
 
 ### 2. Modelo de Dados Conceitual e Físico
-- **Diagrama Entidade-Relacionamento (DER):** Modelagem completa em Mermaid cobrindo as tabelas `usuarios`, `eventos`, `sessoes`, `lotes`, `assentos`, `pedidos`, `itens_pedido`, `pagamentos`, `outbox_events`, `ingressos`, `checkin_logs` e `processed_events`.
+- **Diagrama Entidade-Relacionamento (DER):** Tabelas `usuarios`, `auditoria_logs`, `eventos`, `sessoes`, `lotes`, `assentos`, `reservas` (projeção), `pedidos`, `itens_pedido`, `pagamentos`, `outbox_events`, `ingressos`, `checkin_logs`, `notificacoes`, `metricas_diarias` e `processed_events`, com o serviço dono de cada uma.
 - **Integridade Referencial e Tipagem Estrita:** Uso de UUIDs v4, carimbos `timestamptz` UTC, chaves estrangeiras indexadas, restrições de unicidade (`UNIQUE(idempotency_key)`) e payload JSONB para eventos de domínio.
 - **Detalhamento:** **[Seção 3 da Especificação Técnica](../../production_artifacts/Technical_Specification.md#3-modelo-de-dados-conceitual-e-físico)**.
 
@@ -35,11 +35,11 @@ Abaixo está o sumário temático de cada um dos cinco tópicos obrigatórios ex
 
 ### 4. Descrição Esquemática da Pipeline de Desenvolvimento (CI/CD)
 - **Fluxo Automatizado (GitHub Actions / GitLab CI):** Esteira dividida em 5 estágios:
-  1. *Lint, Formatação e Type-Checking* (ESLint / Ruff / TypeScript strict).
-  2. *Testes Unitários de Domínio* (Máquina de estados FSM do pedido com cobertura $\ge 70\%$).
-  3. *Testes de Integração com Testcontainers* (Subida real de PostgreSQL, Kafka e Redis em contêineres temporários de teste).
-  4. *Build de Contêineres OCI e Scan de Segurança* (Multi-stage build e verificação de CVEs com Trivy).
-  5. *Validação de Ambiente e Deploy Preview* (Validação do `docker-compose.yml` e healthchecks).
+  1. *Lint e Type-Checking* (ESLint e TypeScript).
+  2. *Testes Unitários* (Vitest, limite de 70% de cobertura em domínio e aplicação).
+  3. *Testes de Integração com Testcontainers* (PostgreSQL, Kafka e Redis reais em contêineres descartáveis).
+  4. *Build de Imagens OCI e Scan de Segurança* (multi-stage e Trivy bloqueando CVE alta/crítica).
+  5. *Validação do `docker-compose.yml`*.
 - **Detalhamento:** **[Seção 5 da Especificação Técnica](../../production_artifacts/Technical_Specification.md#5-pipeline-de-desenvolvimento-e-automação-cicd)**.
 
 ### 5. Processo de Gerenciamento da Configuração de Software (GCS)
@@ -50,12 +50,11 @@ Abaixo está o sumário temático de cada um dos cinco tópicos obrigatórios ex
 
 ---
 
-## Validação e Conformidade da Implementação
+## Validação e Conformidade da Implementação (atualizado no Pacote 4)
 
-A suíte de testes e infraestrutura foi validada com sucesso:
-- **Testes Unitários e Integração:** 21 testes aprovados (`vitest run`).
-- **Cobertura de Domínio da FSM:** 100% de linhas e 96,96% de branches em `order-fsm.ts` (excedendo a meta de $\ge 70\%$).
-- **Cobertura Geral:** 84,62% em statements e 84,62% em linhas.
-- **Type Checking Estrito:** TypeScript `tsc --noEmit` aprovado sem qualquer erro no backend e frontend.
-- **Topologia Docker Compose:** Postgres 16, Redis 7, Kafka KRaft e Kafka UI prontos para orquestração.
-- **CI/CD Pipeline:** Workflow do GitHub Actions configurado e funcional em `.github/workflows/ci.yml`.
+- **Testes unitários:** 114 testes em 16 arquivos (`npm run test:coverage` no backend).
+- **Cobertura de domínio e aplicação:** 96,2% das linhas; `order-fsm.ts` com 100% de linhas e branches (meta do enunciado: 70%).
+- **Testes de integração:** `src/tests/integration` com Testcontainers de PostgreSQL 16, Redis 7 e Kafka KRaft (`npm run test:integration`).
+- **Lint e tipos:** ESLint e `tsc --noEmit` sem erros no backend e no frontend.
+- **Compose:** 16 serviços em `app_build/docker-compose.yml`, validados com `docker compose config`.
+- **CI/CD:** `.github/workflows/ci.yml` com os 5 estágios acima.
