@@ -2,7 +2,6 @@ import crypto from 'crypto';
 import { IDatabaseClient } from '../../infrastructure/database/db-client.js';
 import { OrderStateMachine } from '../../domain/order/order-fsm.js';
 import { wsGateway } from '../../infrastructure/websocket/ws-server.js';
-import { TicketIssuanceUseCase } from './ticket-issuance-use-case.js';
 
 export interface PaymentWebhookInput {
   orderId: string;
@@ -12,10 +11,7 @@ export interface PaymentWebhookInput {
 }
 
 export class PaymentWebhookUseCase {
-  constructor(
-    private readonly db: IDatabaseClient,
-    private readonly ticketIssuer: TicketIssuanceUseCase
-  ) {}
+  constructor(private readonly db: IDatabaseClient) {}
 
   public async execute(input: PaymentWebhookInput): Promise<{ success: boolean; status: string; paymentId: string }> {
     const { rows: orders } = await this.db.query(
@@ -54,7 +50,8 @@ export class PaymentWebhookUseCase {
         [paymentId, input.orderId, input.gatewayTransactionId, input.metodoPagamento, input.valor]
       );
 
-      // 3. Persistir Evento PaymentApproved no Outbox
+      // 3. Persistir Evento PaymentApproved no Outbox (com os assentos, para inventário e emissão)
+      const { rows: items } = await tx.query('SELECT assento_id FROM itens_pedido WHERE pedido_id = $1', [input.orderId]);
       const outboxId = crypto.randomUUID();
       const outboxPayload = {
         payment_id: paymentId,
@@ -63,6 +60,7 @@ export class PaymentWebhookUseCase {
         metodo_pagamento: input.metodoPagamento,
         valor: input.valor,
         gateway_transaction_id: input.gatewayTransactionId,
+        seat_ids: items.map((i: any) => i.assento_id),
       };
 
       await tx.query(
@@ -78,9 +76,6 @@ export class PaymentWebhookUseCase {
       paymentId,
       valor: input.valor,
     });
-
-    // Emissão do Ingresso
-    await this.ticketIssuer.issueTicketForOrder(input.orderId, order.usuario_id);
 
     return { success: true, status: fsm.status, paymentId };
   }

@@ -2,14 +2,12 @@ import { Request, Response } from 'express';
 import { db } from '../../../infrastructure/database/db-client.js';
 import { CheckoutUseCase } from '../../../application/use-cases/checkout-use-case.js';
 import { PaymentWebhookUseCase } from '../../../application/use-cases/payment-webhook-use-case.js';
-import { TicketIssuanceUseCase } from '../../../application/use-cases/ticket-issuance-use-case.js';
 import { CancelOrderUseCase } from '../../../application/use-cases/cancel-order-use-case.js';
 import { sendError } from '../http-error.js';
 
 export class CheckoutController {
   private checkoutUseCase = new CheckoutUseCase(db);
-  private ticketIssuer = new TicketIssuanceUseCase(db);
-  private paymentWebhookUseCase = new PaymentWebhookUseCase(db, this.ticketIssuer);
+  private paymentWebhookUseCase = new PaymentWebhookUseCase(db);
   private cancelOrderUseCase = new CancelOrderUseCase(db);
 
   public async checkout(req: Request, res: Response): Promise<void> {

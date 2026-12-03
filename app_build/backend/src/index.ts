@@ -12,6 +12,7 @@ import { SeatLockManager } from './domain/seat/seat-lock.js';
 import { SeatReservationUseCase } from './application/use-cases/seat-reservation-use-case.js';
 import { InventoryEventHandler } from './application/use-cases/inventory-event-handler.js';
 import { OrdersEventHandler } from './application/use-cases/orders-event-handler.js';
+import { TicketIssuanceUseCase } from './application/use-cases/ticket-issuance-use-case.js';
 
 const app = createApp();
 const server = http.createServer(app);
@@ -40,6 +41,12 @@ ordersConsumer
   .startIdempotent(db, [TOPICS.RESERVATIONS], (event, tx) => ordersHandler.handle(event, tx))
   .catch((err) => console.error('Falha ao iniciar consumidor de pedidos:', err));
 
+const ticketIssuer = new TicketIssuanceUseCase();
+const ticketingConsumer = new KafkaEventConsumer(eventBroker, 'ticketing-group');
+ticketingConsumer
+  .startIdempotent(db, [TOPICS.PAYMENTS], (event, tx) => ticketIssuer.handle(event, tx))
+  .catch((err) => console.error('Falha ao iniciar consumidor de emissão:', err));
+
 const PORT = ENV.PORT;
 
 server.listen(PORT, () => {
@@ -60,6 +67,7 @@ process.on('SIGTERM', async () => {
   holdExpiryJob.stop();
   await inventoryConsumer.stop();
   await ordersConsumer.stop();
+  await ticketingConsumer.stop();
   await db.close();
   server.close(() => process.exit(0));
 });
@@ -70,6 +78,7 @@ process.on('SIGINT', async () => {
   holdExpiryJob.stop();
   await inventoryConsumer.stop();
   await ordersConsumer.stop();
+  await ticketingConsumer.stop();
   await db.close();
   server.close(() => process.exit(0));
 });

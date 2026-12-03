@@ -2,7 +2,8 @@ import { IDatabaseClient } from '../../../infrastructure/database/db-client.js';
 import { IRedisLockProvider } from '../../../domain/seat/seat-lock.js';
 
 type Rows = any[];
-type Responder = Rows | ((params: any[]) => Rows | { rows: Rows; rowCount: number });
+type QueryResult = { rows: Rows; rowCount: number };
+type Responder = Rows | QueryResult | ((params: any[]) => Rows | QueryResult);
 
 /**
  * Banco falso que responde por trecho de SQL e registra todas as queries executadas.
