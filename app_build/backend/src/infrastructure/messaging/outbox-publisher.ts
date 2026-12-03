@@ -1,5 +1,5 @@
 import { IDatabaseClient } from '../database/db-client.js';
-import { EventBroker, TOPICS, CloudEvent } from './kafka-client.js';
+import { IEventPublisher, TOPICS, CloudEvent } from './kafka-client.js';
 
 export interface OutboxRecord {
   id: string;
@@ -17,7 +17,7 @@ export class OutboxPublisherWorker {
 
   constructor(
     private readonly db: IDatabaseClient,
-    private readonly broker: EventBroker,
+    private readonly broker: IEventPublisher,
     private readonly pollIntervalMs: number = 2000
   ) {}
 
@@ -83,16 +83,13 @@ export class OutboxPublisherWorker {
         };
 
         // Despacha para o Kafka com confirmação acks=all
-        const published = await this.broker.publish(topic, partitionKey, cloudEvent);
+        await this.broker.publish(topic, partitionKey, cloudEvent);
 
-        if (published) {
-          // Marca como processado
-          await this.db.query(
-            'UPDATE outbox_events SET processed = true, processado_em = NOW() WHERE id = $1',
-            [record.id]
-          );
-          processedCount++;
-        }
+        await this.db.query(
+          'UPDATE outbox_events SET processed = true, processado_em = NOW() WHERE id = $1',
+          [record.id]
+        );
+        processedCount++;
       } catch (err) {
         console.error(`Erro ao despachar evento outbox ${record.id}:`, err);
       }

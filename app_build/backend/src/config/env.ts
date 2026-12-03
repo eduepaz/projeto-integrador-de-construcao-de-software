@@ -2,6 +2,7 @@ import dotenv from 'dotenv';
 dotenv.config();
 
 export const ENV = {
+  SERVICE_NAME: process.env.SERVICE_NAME || 'backend',
   NODE_ENV: process.env.NODE_ENV || 'development',
   PORT: parseInt(process.env.PORT || '3000', 10),
   DATABASE_URL: process.env.DATABASE_URL || 'postgres://pulsepass:pulsepass_secret@localhost:5432/pulsepass_master',
