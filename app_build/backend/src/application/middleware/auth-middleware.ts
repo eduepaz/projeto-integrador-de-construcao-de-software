@@ -1,59 +1,70 @@
-import { Request, Response, NextFunction } from 'express';
-import jwt from 'jsonwebtoken';
-import { ENV } from '../../config/env.js';
+import { Request, Response, NextFunction, RequestHandler } from 'express';
+import { AccessTokenVerifier, AuthUser, Role } from '../identity.js';
+import { createKeycloakVerifier } from '../../infrastructure/identity/keycloak-verifier.js';
 
-export interface AuthUser {
-  id: string;
-  email: string;
-  role: 'CLIENT' | 'ORGANIZER' | 'OPERATOR' | 'ADMIN';
-  nome: string;
-}
+export type { AuthUser } from '../identity.js';
 
 declare global {
   namespace Express {
     interface Request {
       user?: AuthUser;
       correlationId?: string;
+      rawBody?: string;
     }
   }
 }
 
-export function generateToken(user: AuthUser): string {
-  return jwt.sign(user, ENV.JWT_SECRET, { expiresIn: '8h' });
+function bearerToken(req: Request): string | null {
+  const header = req.headers.authorization;
+  return header?.startsWith('Bearer ') ? header.slice(7) : null;
 }
 
-export function authMiddleware(req: Request, res: Response, next: NextFunction): void {
-  const authHeader = req.headers.authorization;
+export function createAuthMiddleware(verify: AccessTokenVerifier): RequestHandler {
+  return async (req: Request, res: Response, next: NextFunction) => {
+    const token = bearerToken(req);
+    if (!token) {
+      res.status(401).json({ error: 'Autenticação obrigatória.', code: 'NAO_AUTENTICADO' });
+      return;
+    }
+    try {
+      req.user = await verify(token);
+      next();
+    } catch {
+      res.status(401).json({ error: 'Token de autenticação inválido ou expirado.', code: 'TOKEN_INVALIDO' });
+    }
+  };
+}
 
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    // Para simplificar desenvolvimento local, injeta um usuário default CLIENT se não fornecido
-    req.user = {
-      id: '44444444-4444-4444-4444-444444444444',
-      nome: 'Lucas Oliveira (Cliente Dev)',
-      email: 'lucas@cliente.com',
-      role: 'CLIENT',
-    };
-    return next();
-  }
-
-  const token = authHeader.split(' ')[1];
-  try {
-    const decoded = jwt.verify(token, ENV.JWT_SECRET) as AuthUser;
-    req.user = decoded;
+/**
+ * Identifica o usuário quando há token válido, sem bloquear quem navega anonimamente (ex.: telemetria).
+ */
+export function createOptionalAuthMiddleware(verify: AccessTokenVerifier): RequestHandler {
+  return async (req: Request, _res: Response, next: NextFunction) => {
+    const token = bearerToken(req);
+    if (token) {
+      try {
+        req.user = await verify(token);
+      } catch {
+        req.user = undefined;
+      }
+    }
     next();
-  } catch (err) {
-    res.status(401).json({ error: 'Token de autenticação inválido ou expirado.' });
-  }
+  };
 }
 
-export function requireRole(...allowedRoles: ('CLIENT' | 'ORGANIZER' | 'OPERATOR' | 'ADMIN')[]) {
+export function requireRole(...allowedRoles: Role[]) {
   return (req: Request, res: Response, next: NextFunction) => {
     if (!req.user || !allowedRoles.includes(req.user.role)) {
       res.status(403).json({
-        error: `Acesso negado: Requer papel [${allowedRoles.join(', ')}]. Seu papel atual é '${req.user?.role}'.`,
+        error: `Acesso negado: requer papel [${allowedRoles.join(', ')}].`,
+        code: 'ACESSO_NEGADO',
       });
       return;
     }
     next();
   };
 }
+
+export const verifyAccessToken: AccessTokenVerifier = createKeycloakVerifier();
+export const authMiddleware = createAuthMiddleware(verifyAccessToken);
+export const optionalAuthMiddleware = createOptionalAuthMiddleware(verifyAccessToken);

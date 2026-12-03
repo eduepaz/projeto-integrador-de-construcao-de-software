@@ -514,28 +514,27 @@ flowchart LR
 
 ---
 
-## 11. Guia de Execução Local (Visão Prevista para o Ambiente)
+## 11. Guia de Execução Local
 
-A infraestrutura completa será instanciada via `docker-compose.yml`, englobando:
-- Provedor de Identidade (Keycloak ou mock OIDC);
-- Banco de dados relacional PostgreSQL (com bancos ou schemas isolados por serviço);
-- Redis (cache, locks de assentos e expiração de 10 min);
-- Apache Kafka (modo KRaft ou Zookeeper) e Kafka UI (gestão visual de tópicos e partições);
-- Microsserviços de backend;
-- Gateway de borda / WebSocket;
-- Frontend SPA.
+A infraestrutura completa é instanciada pelo `app_build/docker-compose.yml`:
+- Keycloak 24 com o realm `pulsepass` importado (papéis e usuários de demonstração);
+- PostgreSQL 16 (banco compartilhado, cada tabela com um serviço dono da escrita);
+- Redis 7 (locks de assento, Idempotency-Key, refresh tokens e cache do catálogo);
+- Apache Kafka em modo KRaft, criação automática dos tópicos e Kafka UI;
+- seis microsserviços (iam, catalog, orders, ticketing, analytics, realtime);
+- simulador do gateway de pagamento e Mailhog para os e-mails;
+- frontend SPA servido pelo Nginx, que também atua como API gateway.
 
 ```bash
-# Clone do repositório
-git clone <url-do-repositorio>
-cd projeto-integrador-de-construcao-de-software
-
-# Inicialização de todos os serviços conteinerizados
+cd app_build
 docker compose up -d --build
 
-# Acesso aos ambientes:
-# Frontend SPA:          http://localhost:3000 ou http://localhost:8443
-# Kafka UI:              http://localhost:8080
-# Keycloak Admin:        http://localhost:8085
-# API Gateway / Swagger: http://localhost:8000/docs
+# Frontend SPA e API gateway: http://localhost:5173
+# Kafka UI:                   http://localhost:8080
+# Keycloak Admin:             http://localhost:8085 (admin / admin)
+# Caixa de e-mails (Mailhog): http://localhost:8025
+# Contas de demonstração (senha pulsepass123): lucas@cliente.com, organizador@arenapoa.com.br,
+#   portaria@arenapoa.com.br, admin@pulsepass.com
 ```
+
+Detalhes de arquitetura e execução: `app_build/docs/ARCHITECTURE.md` e `production_artifacts/Technical_Specification.md`.

@@ -1,5 +1,5 @@
 import { IDatabaseClient } from '../database/db-client.js';
-import { EventBroker, TOPICS, CloudEvent } from './kafka-client.js';
+import { IEventPublisher, TOPICS, CloudEvent } from './kafka-client.js';
 
 export interface OutboxRecord {
   id: string;
@@ -17,8 +17,9 @@ export class OutboxPublisherWorker {
 
   constructor(
     private readonly db: IDatabaseClient,
-    private readonly broker: EventBroker,
-    private readonly pollIntervalMs: number = 2000
+    private readonly broker: IEventPublisher,
+    private readonly pollIntervalMs: number = 2000,
+    private readonly aggregateTypes: string[] = ['Reservation', 'Order', 'Payment', 'Ticket']
   ) {}
 
   public start(): void {
@@ -50,67 +51,57 @@ export class OutboxPublisherWorker {
   }
 
   /**
-   * Processa eventos pendentes do outbox utilizando SKIP LOCKED para evitar contenção
+   * Trava um lote de eventos pendentes com SKIP LOCKED, publica no Kafka e marca como processados
+   * na mesma transação. Outra réplica do worker pula as linhas travadas, então nenhum evento sai duas vezes.
+   * Se o Kafka falhar, o lote para ali e os eventos restantes continuam pendentes, preservando a ordem.
    */
   public async processPendingEvents(): Promise<number> {
-    const queryStr = `
-      SELECT id, aggregate_type, aggregate_id, event_type, payload, processed, criado_em
-      FROM outbox_events
-      WHERE processed = false
-      ORDER BY criado_em ASC
-      LIMIT 50
-    `;
+    return await this.db.transaction(async (tx) => {
+      const { rows } = await tx.query<OutboxRecord>(`
+        SELECT id, aggregate_type, aggregate_id, event_type, payload, processed, criado_em
+        FROM outbox_events
+        WHERE processed = false AND aggregate_type = ANY($1)
+        ORDER BY criado_em ASC
+        LIMIT 50
+        FOR UPDATE SKIP LOCKED
+      `, [this.aggregateTypes]);
 
-    const { rows } = await this.db.query<OutboxRecord>(queryStr);
-    if (!rows.length) return 0;
+      let processedCount = 0;
 
-    let processedCount = 0;
-
-    for (const record of rows) {
-      try {
-        const topic = this.resolveTopic(record.aggregate_type, record.event_type);
-        const partitionKey = String(record.aggregate_id);
-
+      for (const record of rows) {
         const cloudEvent: CloudEvent = {
           specversion: '1.0',
           id: record.id,
           source: `/pulsepass/${record.aggregate_type.toLowerCase()}-service`,
           type: record.event_type,
           datacontenttype: 'application/json',
-          time: new Date().toISOString(),
-          correlation_id: `outbox-${record.id.slice(0, 8)}`,
+          time: new Date(record.criado_em).toISOString(),
+          correlation_id: record.payload?.correlation_id || `outbox-${record.id.slice(0, 8)}`,
           data: record.payload,
         };
 
-        // Despacha para o Kafka com confirmação acks=all
-        const published = await this.broker.publish(topic, partitionKey, cloudEvent);
-
-        if (published) {
-          // Marca como processado
-          await this.db.query(
-            'UPDATE outbox_events SET processed = true, processado_em = NOW() WHERE id = $1',
-            [record.id]
-          );
-          processedCount++;
+        try {
+          await this.broker.publish(this.resolveTopic(record.aggregate_type), String(record.aggregate_id), cloudEvent);
+        } catch (err) {
+          console.error(`Erro ao despachar evento outbox ${record.id}:`, err);
+          break;
         }
-      } catch (err) {
-        console.error(`Erro ao despachar evento outbox ${record.id}:`, err);
-      }
-    }
 
-    return processedCount;
+        await tx.query(
+          'UPDATE outbox_events SET processed = true, processado_em = NOW() WHERE id = $1',
+          [record.id]
+        );
+        processedCount++;
+      }
+
+      return processedCount;
+    });
   }
 
-  private resolveTopic(aggregateType: string, eventType: string): string {
-    if (aggregateType === 'Order' || eventType.startsWith('Order')) {
-      return TOPICS.ORDERS;
-    }
-    if (aggregateType === 'Payment' || eventType.startsWith('Payment')) {
-      return TOPICS.PAYMENTS;
-    }
-    if (aggregateType === 'Ticket' || eventType.startsWith('Ticket')) {
-      return TOPICS.TICKETS;
-    }
+  private resolveTopic(aggregateType: string): string {
+    if (aggregateType === 'Order') return TOPICS.ORDERS;
+    if (aggregateType === 'Payment') return TOPICS.PAYMENTS;
+    if (aggregateType === 'Ticket') return TOPICS.TICKETS;
     return TOPICS.RESERVATIONS;
   }
 }

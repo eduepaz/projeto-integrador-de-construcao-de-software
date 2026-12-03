@@ -52,6 +52,13 @@ flowchart LR
 - **Design Handoff com IA:** Prototipação rápida via **Figma Make** gerando componentes em React 19, TypeScript e Tailwind CSS v4, consolidada no diretório `design-reference`.
 - **Governança e Rastreabilidade:** Todos os artefatos gerados contêm identificação do autor, referências aos requisitos originais e registro explícito das alterações aprovadas pelo desenvolvedor responsável.
 
+### 1.3 Aplicação do Processo no Pacote 4 (atualização)
+O Pacote 4 seguiu o mesmo ciclo, com o **Claude Code** (Anthropic) no papel de `@engineer` e `@qa`, operando no repositório pelo terminal e pelo VS Code:
+- **Especificação e verificação:** o agente leu o enunciado, as especificações dos Pacotes 1 e 2 e o código do Pacote 3 e listou as lacunas item a item antes de qualquer alteração.
+- **Approval Gate:** as decisões estruturais (separar o backend em microsserviços e integrar o Keycloak como provedor de identidade) foram apresentadas como opções e aprovadas por um integrante antes da implementação.
+- **Construção incremental:** cada mudança virou um commit separado na branch `feature/pacote-4-produto-completo`, no padrão Conventional Commits do grupo, com coautoria do agente registrada no próprio commit.
+- **Qualidade:** cada caso de uso novo veio com testes unitários; lint, typecheck e testes rodaram a cada commit. Suítes pesadas (Testcontainers, subida do compose, carga com k6) ficam com o integrante, que executa localmente e confere a saída.
+
 ---
 
 ## 2. Documento de Visão do Produto

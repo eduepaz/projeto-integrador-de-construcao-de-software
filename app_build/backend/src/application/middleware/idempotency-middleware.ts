@@ -1,64 +1,102 @@
-import { Request, Response, NextFunction } from 'express';
+import { Request, Response, NextFunction, RequestHandler } from 'express';
+import { Redis } from 'ioredis';
+import { redis } from '../../infrastructure/cache/redis-client.js';
 
-interface IdempotencyEntry {
+export const IDEMPOTENCY_TTL_SECONDS = 24 * 60 * 60;
+
+export interface IdempotencyEntry {
   status: 'PENDING' | 'COMPLETED';
   statusCode?: number;
   body?: any;
-  createdAt: number;
 }
 
-const memoryStore = new Map<string, IdempotencyEntry>();
+export interface IIdempotencyStore {
+  reserve(key: string, ttlSeconds: number): Promise<boolean>;
+  get(key: string): Promise<IdempotencyEntry | null>;
+  complete(key: string, entry: IdempotencyEntry, ttlSeconds: number): Promise<void>;
+  remove(key: string): Promise<void>;
+}
 
-export function idempotencyMiddleware(req: Request, res: Response, next: NextFunction): void {
-  // Apenas mutações necessitam de idempotência
-  if (req.method !== 'POST' && req.method !== 'PUT' && req.method !== 'PATCH') {
-    return next();
+export class RedisIdempotencyStore implements IIdempotencyStore {
+  constructor(private readonly client: Redis) {}
+
+  async reserve(key: string, ttlSeconds: number): Promise<boolean> {
+    const pending: IdempotencyEntry = { status: 'PENDING' };
+    return (await this.client.set(key, JSON.stringify(pending), 'EX', ttlSeconds, 'NX')) === 'OK';
   }
 
-  const idempotencyKey = req.headers['idempotency-key'] as string;
-
-  if (!idempotencyKey) {
-    // Se o endpoint requer estritamente Idempotency-Key
-    if (req.path.includes('/checkout')) {
-      res.status(400).json({
-        error: "Cabeçalho obrigatório 'Idempotency-Key' não fornecido conforme RFC 7231.",
-      });
-      return;
-    }
-    return next();
+  async get(key: string): Promise<IdempotencyEntry | null> {
+    const raw = await this.client.get(key);
+    return raw ? (JSON.parse(raw) as IdempotencyEntry) : null;
   }
 
-  const entry = memoryStore.get(idempotencyKey);
-
-  if (entry) {
-    if (entry.status === 'PENDING') {
-      res.status(409).json({
-        error: 'Requisição concorrente em processamento para a mesma Idempotency-Key. Aguarde.',
-      });
-      return;
-    }
-
-    if (entry.status === 'COMPLETED') {
-      res.setHeader('X-Cache-Lookup', 'HIT-IDEMPOTENCY');
-      res.status(entry.statusCode || 200).json(entry.body);
-      return;
-    }
+  async complete(key: string, entry: IdempotencyEntry, ttlSeconds: number): Promise<void> {
+    await this.client.set(key, JSON.stringify(entry), 'EX', ttlSeconds);
   }
 
-  // Registra como em andamento
-  memoryStore.set(idempotencyKey, { status: 'PENDING', createdAt: Date.now() });
+  async remove(key: string): Promise<void> {
+    await this.client.del(key);
+  }
+}
 
-  // Intercepta a resposta para gravar o resultado final
-  const originalJson = res.json.bind(res);
-  res.json = (body: any) => {
-    memoryStore.set(idempotencyKey, {
-      status: 'COMPLETED',
-      statusCode: res.statusCode,
-      body,
-      createdAt: Date.now(),
-    });
-    return originalJson(body);
+const REQUIRED_PATHS = [/\/checkout$/, /\/pay$/];
+
+/**
+ * Idempotency-Key com janela de 24h no Redis. A chave é isolada por usuário e por rota,
+ * então a mesma chave enviada por outra pessoa ou em outro endpoint não reaproveita resposta alheia.
+ * Respostas 5xx liberam a chave para que o cliente possa tentar novamente.
+ */
+export function createIdempotencyMiddleware(store: IIdempotencyStore): RequestHandler {
+  return async (req: Request, res: Response, next: NextFunction) => {
+    if (req.method !== 'POST' && req.method !== 'PUT' && req.method !== 'PATCH') return next();
+
+    const route = `${req.baseUrl}${req.path}`;
+    const idempotencyKey = req.headers['idempotency-key'] as string | undefined;
+
+    if (!idempotencyKey) {
+      if (REQUIRED_PATHS.some((pattern) => pattern.test(route))) {
+        res.status(400).json({ error: "Cabeçalho obrigatório 'Idempotency-Key' não fornecido.", code: 'IDEMPOTENCY_KEY_AUSENTE' });
+        return;
+      }
+      return next();
+    }
+
+    if (idempotencyKey.length > 255) {
+      res.status(400).json({ error: 'Idempotency-Key deve ter no máximo 255 caracteres.', code: 'DADOS_INVALIDOS' });
+      return;
+    }
+
+    const storeKey = `idem:${req.user?.id || 'anon'}:${req.method}:${route}:${idempotencyKey}`;
+
+    try {
+      const acquired = await store.reserve(storeKey, IDEMPOTENCY_TTL_SECONDS);
+      if (!acquired) {
+        const entry = await store.get(storeKey);
+        if (entry?.status === 'COMPLETED') {
+          res.setHeader('Idempotent-Replayed', 'true');
+          res.status(entry.statusCode || 200).json(entry.body);
+          return;
+        }
+        res.status(409).json({ error: 'Requisição com a mesma Idempotency-Key ainda em processamento.', code: 'IDEMPOTENCY_EM_PROCESSAMENTO' });
+        return;
+      }
+    } catch (err) {
+      console.error('Falha ao acessar o armazenamento de idempotência:', err);
+      res.status(503).json({ error: 'Serviço temporariamente indisponível.', code: 'IDEMPOTENCIA_INDISPONIVEL' });
+      return;
+    }
+
+    const originalJson = res.json.bind(res);
+    res.json = (body: any) => {
+      const persist = res.statusCode >= 500
+        ? store.remove(storeKey)
+        : store.complete(storeKey, { status: 'COMPLETED', statusCode: res.statusCode, body }, IDEMPOTENCY_TTL_SECONDS);
+      persist.catch((err) => console.error('Falha ao gravar resposta idempotente:', err));
+      return originalJson(body);
+    };
+
+    next();
   };
-
-  next();
 }
+
+export const idempotencyMiddleware = createIdempotencyMiddleware(new RedisIdempotencyStore(redis));

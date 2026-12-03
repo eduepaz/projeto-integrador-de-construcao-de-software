@@ -1,53 +1,69 @@
 import { Request, Response } from 'express';
+import QRCode from 'qrcode';
 import { db } from '../../../infrastructure/database/db-client.js';
 import { CheckinValidationUseCase } from '../../../application/use-cases/checkin-validation-use-case.js';
+import { sendError } from '../http-error.js';
+import { TICKET_DETAILS_SQL, loadTicketDetails } from '../../../application/ticket-details.js';
+import { renderTicketPdf } from '../../../infrastructure/pdf/ticket-pdf.js';
 
 export class TicketController {
   private checkinUseCase = new CheckinValidationUseCase(db);
 
   public async getMyTickets(req: Request, res: Response): Promise<void> {
-    const userId = req.user?.id || '44444444-4444-4444-4444-444444444444';
-    const { rows } = await db.query(
-      `SELECT i.*, a.setor, a.linha, a.numero, e.titulo as evento_titulo
-       FROM ingressos i
-       LEFT JOIN assentos a ON a.id = i.assento_id
-       LEFT JOIN sessoes s ON s.id = a.sessao_id
-       LEFT JOIN eventos e ON e.id = s.evento_id
-       WHERE i.usuario_id = $1`,
-      [userId]
-    );
-
-    res.json({ data: rows });
+    const { rows } = await db.query(`${TICKET_DETAILS_SQL} WHERE i.usuario_id = $1 ORDER BY s.data_inicio`, [req.user!.id]);
+    res.json({ data: rows.map(({ qr_code_signature: _qr, ...ticket }: any) => ticket) });
   }
 
   public async getTicketById(req: Request, res: Response): Promise<void> {
-    const { id } = req.params;
-    const { rows } = await db.query('SELECT * FROM ingressos WHERE id = $1', [id]);
+    const ticket = await loadTicketDetails(db, req.params.id);
 
-    if (!rows.length) {
+    if (!ticket) {
       res.status(404).json({ error: 'Ingresso não encontrado.' });
       return;
     }
+    if (ticket.usuario_id !== req.user!.id && req.user!.role !== 'ADMIN') {
+      res.status(403).json({ error: 'Este ingresso pertence a outro usuário.' });
+      return;
+    }
 
-    res.json({ data: rows[0] });
+    const qrCodeDataUrl = await QRCode.toDataURL(ticket.qr_code_signature, { margin: 1, width: 320 });
+    res.json({ data: { ...ticket, qrCodeDataUrl } });
+  }
+
+  public async downloadPdf(req: Request, res: Response): Promise<void> {
+    const ticket = await loadTicketDetails(db, req.params.id);
+    if (!ticket) {
+      res.status(404).json({ error: 'Ingresso não encontrado.' });
+      return;
+    }
+    if (ticket.usuario_id !== req.user!.id && req.user!.role !== 'ADMIN') {
+      res.status(403).json({ error: 'Este ingresso pertence a outro usuário.' });
+      return;
+    }
+
+    const pdf = await renderTicketPdf(ticket);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="ingresso-${ticket.codigo_resgate}.pdf"`);
+    res.send(pdf);
   }
 
   public async checkin(req: Request, res: Response): Promise<void> {
     const { qrCode, dispositivoId } = req.body;
-    const operadorId = req.user?.id || '33333333-3333-3333-3333-333333333333';
 
     if (!qrCode) {
-      res.status(400).json({ error: 'QR Code obrigatório para leitura de portaria.' });
+      res.status(400).json({ error: 'QR Code ou código de resgate obrigatório para leitura de portaria.' });
       return;
     }
 
-    const result = await this.checkinUseCase.execute({
-      qrCode,
-      operadorId,
-      dispositivoId: dispositivoId || 'CATRACA_PORTAO_A_01',
-    });
-
-    const statusCode = result.sucesso ? 200 : 400;
-    res.status(statusCode).json(result);
+    try {
+      const result = await this.checkinUseCase.execute({
+        qrCode: String(qrCode),
+        operadorId: req.user!.id,
+        dispositivoId: dispositivoId || 'CATRACA_PORTAO_A_01',
+      });
+      res.status(result.sucesso ? 200 : 409).json(result);
+    } catch (err) {
+      sendError(res, err);
+    }
   }
 }
