@@ -571,3 +571,29 @@ footer { border-top: 1px solid var(--line); background: white; }
   .ticket-top { height:14rem; }.ticket-overlay { padding:1.1rem; }.ticket-overlay h2 { font-size:1.6rem; }
   .nav-map-header .page-title .btn { width:100%; }
 }
+
+/* Integração com a API: estados de carregamento, erros e elementos alimentados pelo backend */
+.state-block { padding: 3rem 1rem; display: flex; flex-direction: column; align-items: center; gap: .7rem; text-align: center; color: var(--muted); font-size: .8rem; }
+.state-block strong { color: var(--ink); font-size: .95rem; }
+.state-block .error-card-icon, .state-block .empty-illustration { margin-bottom: 0; }
+.toast.success { border-left-color: var(--green); }
+.toast.success > span { color: var(--green); background: var(--green-soft); }
+.form-error { padding: .7rem .85rem; color: var(--red); background: var(--red-soft); border-radius: .65rem; font-size: .75rem; font-weight: 600; }
+.demo-hint { margin-top: .8rem; color: var(--muted); font-size: .7rem; line-height: 1.55; }
+.demo-hint code { padding: .05rem .3rem; background: var(--primary-soft); border-radius: .3rem; }
+.qr-img { width: 9.5rem; height: 9.5rem; padding: .3rem; background: white; border: 1px solid var(--line); image-rendering: pixelated; }
+.seat-sector + .seat-sector { margin-top: 1.8rem; }
+.user-menu { width: 16rem; }
+.user-menu .menu-head { flex-direction: column; gap: .2rem; font-size: .75rem; }
+.user-menu .menu-head span { color: var(--muted); font-size: .68rem; }
+.menu-item { width: 100%; display: flex; align-items: center; gap: .6rem; padding: .8rem 1rem; border: 0; border-bottom: 1px solid var(--line); background: white; color: var(--ink); font-size: .78rem; text-align: left; }
+.menu-item:hover, .menu-item:focus-visible { background: var(--primary-soft); color: var(--primary); }
+.checkin-result { margin-top: 1rem; padding: .9rem 1rem; border-radius: .7rem; font-size: .8rem; }
+.checkin-result.ok { color: var(--green); background: var(--green-soft); }
+.checkin-result.fail { color: var(--red); background: var(--red-soft); }
+.status-panel > div i.off { background: var(--red); }
+.timeline-step.fail > span { background: var(--red); }
+.modal-form { display: flex; flex-direction: column; gap: .8rem; text-align: left; }
+.modal-form h2 { margin: 0; }
+.modal-form p { margin: 0; }
+.btn:focus-visible, .seat:focus-visible, .menu-item:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
