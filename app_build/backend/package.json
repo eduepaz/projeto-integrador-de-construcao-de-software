@@ -12,7 +12,9 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "test:integration": "vitest run --config vitest.integration.config.ts",
-    "lint": "eslint src"
+    "lint": "eslint src",
+    "dev:gateway": "tsx watch src/gateway-simulator/server.ts",
+    "start:gateway": "node dist/gateway-simulator/server.js"
   },
   "dependencies": {
     "cors": "^2.8.5",

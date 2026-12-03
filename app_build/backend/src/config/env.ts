@@ -13,5 +13,8 @@ export const ENV = {
   JWT_SECRET: process.env.JWT_SECRET || 'pulsepass_super_secret_jwt_key_2026_production_grade',
   HMAC_TICKET_SECRET: process.env.HMAC_TICKET_SECRET || 'pulsepass_hmac_secret_sha256_access_token_secure_key',
   OUTBOX_POLL_MS: parseInt(process.env.OUTBOX_POLL_MS || '500', 10),
+  PAYMENT_GATEWAY_URL: process.env.PAYMENT_GATEWAY_URL || 'http://localhost:4000',
+  PAYMENT_WEBHOOK_URL: process.env.PAYMENT_WEBHOOK_URL || 'http://localhost:3000/api/v1/payments/webhook',
+  GATEWAY_WEBHOOK_SECRET: process.env.GATEWAY_WEBHOOK_SECRET || 'pulsepass_gateway_webhook_secret',
   LOCK_TTL_SECONDS: 600, // 10 minutes strict timeout
 };

@@ -3,12 +3,15 @@ import { db } from '../../../infrastructure/database/db-client.js';
 import { CheckoutUseCase } from '../../../application/use-cases/checkout-use-case.js';
 import { PaymentWebhookUseCase } from '../../../application/use-cases/payment-webhook-use-case.js';
 import { CancelOrderUseCase } from '../../../application/use-cases/cancel-order-use-case.js';
+import { StartPaymentUseCase } from '../../../application/use-cases/start-payment-use-case.js';
+import { HttpPaymentGateway } from '../../../infrastructure/payment/gateway-client.js';
 import { sendError } from '../http-error.js';
 
 export class CheckoutController {
   private checkoutUseCase = new CheckoutUseCase(db);
   private paymentWebhookUseCase = new PaymentWebhookUseCase(db);
   private cancelOrderUseCase = new CancelOrderUseCase(db);
+  private startPaymentUseCase = new StartPaymentUseCase(db, new HttpPaymentGateway());
 
   public async checkout(req: Request, res: Response): Promise<void> {
     const idempotencyKey = req.headers['idempotency-key'] as string;
@@ -94,20 +97,26 @@ export class CheckoutController {
     res.json({ data: { ...order, itens, pagamentos, ingressos } });
   }
 
-  public async paymentWebhook(req: Request, res: Response): Promise<void> {
-    const { orderId, gatewayTransactionId, metodoPagamento, valor } = req.body;
-
+  public async startPayment(req: Request, res: Response): Promise<void> {
     try {
-      const result = await this.paymentWebhookUseCase.execute({
-        orderId,
-        gatewayTransactionId: gatewayTransactionId || `GW-${Date.now()}`,
-        metodoPagamento: metodoPagamento || 'PIX',
-        valor: Number(valor) || 350.00,
+      const result = await this.startPaymentUseCase.execute({
+        orderId: req.params.id,
+        userId: req.user!.id,
+        metodoPagamento: req.body.metodoPagamento,
+        cartaoFinal: req.body.cartaoFinal,
       });
+      res.status(202).json(result);
+    } catch (err) {
+      sendError(res, err);
+    }
+  }
 
-      res.json(result);
-    } catch (err: any) {
-      res.status(400).json({ error: err.message || 'Falha ao processar liquidação.' });
+  public async paymentWebhook(req: Request, res: Response): Promise<void> {
+    const { paymentId, orderId, gatewayTransactionId, status, valor } = req.body;
+    try {
+      res.json(await this.paymentWebhookUseCase.execute({ paymentId, orderId, gatewayTransactionId, status, valor: Number(valor) }));
+    } catch (err) {
+      sendError(res, err);
     }
   }
 }

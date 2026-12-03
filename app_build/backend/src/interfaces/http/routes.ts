@@ -6,6 +6,7 @@ import { TicketController } from './controllers/ticket-controller.js';
 import { AnalyticsController } from './controllers/analytics-controller.js';
 import { authMiddleware, requireRole } from '../../application/middleware/auth-middleware.js';
 import { idempotencyMiddleware } from '../../application/middleware/idempotency-middleware.js';
+import { gatewaySignatureMiddleware } from '../../application/middleware/gateway-signature-middleware.js';
 
 export function createApiRouter(): Router {
   const router = Router();
@@ -36,7 +37,8 @@ export function createApiRouter(): Router {
   router.get('/orders', authMiddleware, checkoutCtrl.listMyOrders.bind(checkoutCtrl));
   router.get('/orders/:id', authMiddleware, checkoutCtrl.getOrder.bind(checkoutCtrl));
   router.post('/orders/:id/cancel', authMiddleware, checkoutCtrl.cancelOrder.bind(checkoutCtrl));
-  router.post('/payments/webhook', checkoutCtrl.paymentWebhook.bind(checkoutCtrl));
+  router.post('/orders/:id/pay', authMiddleware, idempotencyMiddleware, checkoutCtrl.startPayment.bind(checkoutCtrl));
+  router.post('/payments/webhook', gatewaySignatureMiddleware, checkoutCtrl.paymentWebhook.bind(checkoutCtrl));
 
   // Rotas de Ingressos & Validação de Portaria (< 300ms)
   router.get('/tickets', authMiddleware, ticketCtrl.getMyTickets.bind(ticketCtrl));

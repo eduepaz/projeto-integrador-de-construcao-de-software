@@ -8,7 +8,12 @@ export function createApp(): Express {
   const app = express();
 
   app.use(cors({ origin: true, credentials: true }));
-  app.use(express.json());
+  app.use(express.json({
+    // Guarda o corpo original para conferir a assinatura HMAC do webhook do gateway.
+    verify: (req, _res, buf) => {
+      (req as Request).rawBody = buf.toString('utf-8');
+    },
+  }));
   app.use(correlationIdMiddleware);
 
   // Healthcheck endpoint para Docker e Kubernetes

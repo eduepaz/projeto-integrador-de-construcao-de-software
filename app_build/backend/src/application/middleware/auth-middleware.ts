@@ -14,6 +14,7 @@ declare global {
     interface Request {
       user?: AuthUser;
       correlationId?: string;
+      rawBody?: string;
     }
   }
 }
