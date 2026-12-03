@@ -17,6 +17,7 @@ import { NotificationDispatcher } from './application/use-cases/notification-dis
 import { SmtpEmailSender } from './infrastructure/notification/email-sender.js';
 import { renderTicketPdf } from './infrastructure/pdf/ticket-pdf.js';
 import { mapEventToDeliveries } from './application/realtime-routing.js';
+import { AnalyticsEventHandler } from './application/use-cases/analytics-event-handler.js';
 import { verifyAccessToken } from './application/middleware/auth-middleware.js';
 import os from 'os';
 
@@ -59,6 +60,12 @@ notificationConsumer
   .startIdempotent(db, [TOPICS.PAYMENTS, TOPICS.TICKETS], (event, tx) => notificationDispatcher.handle(event, tx))
   .catch((err) => console.error('Falha ao iniciar consumidor de notificações:', err));
 
+const analyticsHandler = new AnalyticsEventHandler();
+const analyticsConsumer = new KafkaEventConsumer(eventBroker, 'analytics-group');
+analyticsConsumer
+  .startIdempotent(db, Object.values(TOPICS), (event, tx) => analyticsHandler.handle(event, tx))
+  .catch((err) => console.error('Falha ao iniciar consumidor de analytics:', err));
+
 // Cada réplica do gateway WebSocket usa um grupo próprio para receber todos os eventos, sem histórico.
 const realtimeConsumer = new KafkaEventConsumer(eventBroker, `realtime-${os.hostname()}`);
 realtimeConsumer
@@ -92,6 +99,7 @@ process.on('SIGTERM', async () => {
   await ticketingConsumer.stop();
   await notificationConsumer.stop();
   await realtimeConsumer.stop();
+  await analyticsConsumer.stop();
   await db.close();
   server.close(() => process.exit(0));
 });
@@ -105,6 +113,7 @@ process.on('SIGINT', async () => {
   await ticketingConsumer.stop();
   await notificationConsumer.stop();
   await realtimeConsumer.stop();
+  await analyticsConsumer.stop();
   await db.close();
   server.close(() => process.exit(0));
 });

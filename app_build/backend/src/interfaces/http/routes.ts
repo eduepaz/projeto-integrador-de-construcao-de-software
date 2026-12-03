@@ -66,7 +66,7 @@ export function createApiRouter(): Router {
   );
 
   // Rotas de Telemetria & Analytics
-  router.get('/analytics/funnel', analyticsCtrl.getFunnelMetrics.bind(analyticsCtrl));
+  router.get('/analytics/dashboard', authMiddleware, requireRole('ADMIN', 'OPERATOR', 'ORGANIZER'), analyticsCtrl.getDashboard.bind(analyticsCtrl));
   router.post('/analytics/telemetry', analyticsCtrl.recordTelemetry.bind(analyticsCtrl));
 
   return router;

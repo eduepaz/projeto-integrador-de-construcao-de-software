@@ -165,6 +165,14 @@ CREATE TABLE IF NOT EXISTS notificacoes (
     criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- 14. Tabela: METRICAS_DIARIAS (agregação contínua do consumidor analytics-group)
+CREATE TABLE IF NOT EXISTS metricas_diarias (
+    metrica VARCHAR(100) NOT NULL,
+    dia DATE NOT NULL,
+    valor DECIMAL(14, 2) NOT NULL DEFAULT 0,
+    PRIMARY KEY (metrica, dia)
+);
+
 -- ÍNDICES DE ALTA PERFORMANCE
 CREATE INDEX IF NOT EXISTS idx_assentos_sessao ON assentos(sessao_id);
 CREATE INDEX IF NOT EXISTS idx_assentos_lote ON assentos(lote_id);
