@@ -112,7 +112,7 @@ CREATE TABLE IF NOT EXISTS ingressos (
     assento_id UUID NOT NULL REFERENCES assentos(id) ON DELETE RESTRICT,
     usuario_id UUID NOT NULL REFERENCES usuarios(id) ON DELETE RESTRICT,
     codigo_resgate VARCHAR(20) UNIQUE NOT NULL,
-    qr_code_signature VARCHAR(255) NOT NULL,
+    qr_code_signature TEXT NOT NULL,
     pdf_url TEXT,
     status VARCHAR(50) NOT NULL DEFAULT 'VALIDO' CHECK (status IN ('VALIDO', 'UTILIZADO', 'CANCELADO')),
     emitido_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
