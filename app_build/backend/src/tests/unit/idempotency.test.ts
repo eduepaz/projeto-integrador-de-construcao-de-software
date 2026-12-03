@@ -1,98 +1,132 @@
 import { describe, it, expect, vi } from 'vitest';
-import { idempotencyMiddleware } from '../../application/middleware/idempotency-middleware.js';
-import { Request, Response, NextFunction } from 'express';
+import { Request, Response } from 'express';
+import {
+  createIdempotencyMiddleware,
+  IIdempotencyStore,
+  IdempotencyEntry,
+} from '../../application/middleware/idempotency-middleware.js';
 
-describe('IdempotencyMiddleware (RFC 7231)', () => {
-  it('deve rejeitar requests de checkout sem Idempotency-Key com HTTP 400', () => {
-    const req = {
-      method: 'POST',
-      path: '/api/v1/orders/checkout',
-      headers: {},
-    } as unknown as Request;
+class MemoryStore implements IIdempotencyStore {
+  public data = new Map<string, IdempotencyEntry>();
+  public ttl = 0;
 
-    let responseStatus = 0;
-    let responseBody: any = null;
+  async reserve(key: string, ttlSeconds: number): Promise<boolean> {
+    this.ttl = ttlSeconds;
+    if (this.data.has(key)) return false;
+    this.data.set(key, { status: 'PENDING' });
+    return true;
+  }
+  async get(key: string) {
+    return this.data.get(key) ?? null;
+  }
+  async complete(key: string, entry: IdempotencyEntry) {
+    this.data.set(key, entry);
+  }
+  async remove(key: string) {
+    this.data.delete(key);
+  }
+}
 
-    const res = {
-      status: (code: number) => {
-        responseStatus = code;
-        return {
-          json: (body: any) => {
-            responseBody = body;
-          },
-        };
-      },
-    } as unknown as Response;
+function request(key?: string, userId = 'user-alice', path = '/orders/checkout'): Request {
+  return {
+    method: 'POST',
+    baseUrl: '/api/v1',
+    path,
+    headers: key ? { 'idempotency-key': key } : {},
+    user: { id: userId },
+  } as unknown as Request;
+}
 
-    const next = vi.fn() as NextFunction;
+function response() {
+  const res: any = { statusCode: 200, headers: {} as Record<string, string>, body: undefined };
+  res.status = (code: number) => { res.statusCode = code; return res; };
+  res.setHeader = (k: string, v: string) => { res.headers[k] = v; };
+  res.json = (body: any) => { res.body = body; return res; };
+  return res as Response & { headers: Record<string, string>; body: any };
+}
 
-    idempotencyMiddleware(req, res, next);
+const flush = () => new Promise((resolve) => setImmediate(resolve));
 
-    expect(responseStatus).toBe(400);
-    expect(responseBody.error).toContain('Idempotency-Key');
-    expect(next).not.toHaveBeenCalled();
+describe('Idempotency-Key (Redis, janela de 24h)', () => {
+  it('deve exigir a chave no checkout e no pagamento', async () => {
+    const middleware = createIdempotencyMiddleware(new MemoryStore());
+    for (const path of ['/orders/checkout', '/orders/ord-1/pay']) {
+      const res = response();
+      const next = vi.fn();
+      await middleware(request(undefined, 'u', path), res, next);
+      expect(res.statusCode).toBe(400);
+      expect(next).not.toHaveBeenCalled();
+    }
   });
 
-  it('deve armazenar resposta completada e reutilizá-la em requisições idênticas subsequentes', () => {
-    const key = `test-key-${Date.now()}`;
-    const req1 = {
-      method: 'POST',
-      path: '/api/v1/orders/checkout',
-      headers: { 'idempotency-key': key },
-    } as unknown as Request;
+  it('deve repetir a resposta gravada para a mesma chave e o mesmo usuario', async () => {
+    const store = new MemoryStore();
+    const middleware = createIdempotencyMiddleware(store);
 
-    const res1Headers: Record<string, string> = {};
-
-    const res1 = {
-      statusCode: 201,
-      status: () => res1,
-      setHeader: (k: string, v: string) => {
-        res1Headers[k] = v;
-      },
-      json: (body: any) => body,
-    } as unknown as Response;
-
+    const res1 = response();
     const next1 = vi.fn();
-    idempotencyMiddleware(req1, res1, next1);
+    await middleware(request('k1'), res1, next1);
     expect(next1).toHaveBeenCalled();
+    res1.status(201).json({ orderId: 'ord-1' });
+    await flush();
 
-    // Simula conclusão do use case enviando json
-    res1.json({ orderId: 'ord-123', status: 'RESERVADO' });
-
-    // Segunda chamada com a mesma chave deve responder imediatamente do cache com HIT-IDEMPOTENCY
-    const req2 = {
-      method: 'POST',
-      path: '/api/v1/orders/checkout',
-      headers: { 'idempotency-key': key },
-    } as unknown as Request;
-
-    let res2Status = 0;
-    const res2Headers: Record<string, string> = {};
-    let res2Body: any = null;
-
-    const res2 = {
-      status: (c: number) => {
-        res2Status = c;
-        return {
-          json: (b: any) => {
-            res2Body = b;
-          },
-        };
-      },
-      setHeader: (k: string, v: string) => {
-        res2Headers[k] = v;
-      },
-      json: (b: any) => {
-        res2Body = b;
-      },
-    } as unknown as Response;
-
+    const res2 = response();
     const next2 = vi.fn();
-    idempotencyMiddleware(req2, res2, next2);
+    await middleware(request('k1'), res2, next2);
 
     expect(next2).not.toHaveBeenCalled();
-    expect(res2Headers['X-Cache-Lookup']).toBe('HIT-IDEMPOTENCY');
-    expect(res2Status).toBe(201);
-    expect(res2Body).toEqual({ orderId: 'ord-123', status: 'RESERVADO' });
+    expect(res2.statusCode).toBe(201);
+    expect(res2.body).toEqual({ orderId: 'ord-1' });
+    expect(res2.headers['Idempotent-Replayed']).toBe('true');
+    expect(store.ttl).toBe(86400);
+  });
+
+  it('deve responder 409 enquanto a primeira requisicao ainda processa', async () => {
+    const middleware = createIdempotencyMiddleware(new MemoryStore());
+    await middleware(request('k2'), response(), vi.fn());
+
+    const res = response();
+    await middleware(request('k2'), res, vi.fn());
+
+    expect(res.statusCode).toBe(409);
+  });
+
+  it('nao deve compartilhar a chave entre usuarios diferentes', async () => {
+    const middleware = createIdempotencyMiddleware(new MemoryStore());
+    await middleware(request('k3', 'alice'), response(), vi.fn());
+
+    const next = vi.fn();
+    await middleware(request('k3', 'bob'), response(), next);
+
+    expect(next).toHaveBeenCalled();
+  });
+
+  it('deve liberar a chave quando a resposta e erro 5xx', async () => {
+    const store = new MemoryStore();
+    const middleware = createIdempotencyMiddleware(store);
+    const res = response();
+    await middleware(request('k4'), res, vi.fn());
+    res.status(502).json({ error: 'gateway' });
+    await flush();
+
+    const next = vi.fn();
+    await middleware(request('k4'), response(), next);
+    expect(next).toHaveBeenCalled();
+  });
+
+  it('deve responder 503 quando o Redis esta indisponivel', async () => {
+    const store = new MemoryStore();
+    store.reserve = async () => { throw new Error('ECONNREFUSED'); };
+    const res = response();
+
+    await createIdempotencyMiddleware(store)(request('k5'), res, vi.fn());
+
+    expect(res.statusCode).toBe(503);
+  });
+
+  it('deve ignorar metodos que nao alteram estado', async () => {
+    const next = vi.fn();
+    await createIdempotencyMiddleware(new MemoryStore())({ ...request(), method: 'GET' } as Request, response(), next);
+    expect(next).toHaveBeenCalled();
   });
 });
