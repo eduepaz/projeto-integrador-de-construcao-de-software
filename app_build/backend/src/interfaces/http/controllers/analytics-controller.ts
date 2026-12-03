@@ -24,7 +24,7 @@ export class AnalyticsController {
   }
 
   public async recordTelemetry(req: Request, res: Response): Promise<void> {
-    const { eventName, sessionId, payload } = req.body;
+    const { eventName, sessionId } = req.body;
     // Ingestão assíncrona
     res.status(202).json({
       accepted: true,

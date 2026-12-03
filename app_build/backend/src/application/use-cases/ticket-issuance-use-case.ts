@@ -64,7 +64,7 @@ export class TicketIssuanceUseCase {
       };
 
       const rawQrCode = this.signer.generateQrCodePayload(payload);
-      let qrCodeDataUrl = '';
+      let qrCodeDataUrl: string;
       try {
         qrCodeDataUrl = await QRCode.toDataURL(rawQrCode, { margin: 1, width: 256 });
       } catch {

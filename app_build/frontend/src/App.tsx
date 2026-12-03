@@ -391,7 +391,7 @@ function StatesPage({ go }: { go: (p: Page) => void }) {
   </main>;
 }
 
-function PublicLayout({ page, go, children }: { page: Page; go: (p: Page) => void; children: React.ReactNode }) {
+function PublicLayout({ go, children }: { go: (p: Page) => void; children: React.ReactNode }) {
   const [notifications, setNotifications] = useState(false);
   return <><Header go={go} notifications={notifications} setNotifications={setNotifications}/>{children}<Footer go={go}/></>;
 }
@@ -412,14 +412,14 @@ export default function App() {
     if (page === "admin-users") return <AdminUsers go={go}/>;
     if (page === "audit") return <Audit go={go}/>;
     if (page === "navigation") return <NavigationMap go={go}/>;
-    if (page === "states") return <PublicLayout page={page} go={go}><StatesPage go={go}/></PublicLayout>;
+    if (page === "states") return <PublicLayout go={go}><StatesPage go={go}/></PublicLayout>;
     if (page === "processing") return <Processing go={go}/>;
     const content: Record<string, React.ReactNode> = {
       events: <EventsPage go={go}/>, event: <EventDetails go={go}/>, seats: <SeatsPage go={go}/>,
       reservation: <Reservation go={go}/>, checkout: <Checkout go={go}/>, success: <Success go={go}/>,
       ticket: <TicketPage go={go}/>, tickets: <Tickets go={go}/>, orders: <Orders go={go}/>, order: <OrderDetail go={go}/>,
     };
-    return <PublicLayout page={page} go={go}>{content[page]}</PublicLayout>;
+    return <PublicLayout go={go}>{content[page]}</PublicLayout>;
   };
   return render();
 }

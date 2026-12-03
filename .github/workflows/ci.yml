@@ -25,6 +25,11 @@ jobs:
           cd app_build
           npm install
 
+      - name: Run ESLint (Backend & Frontend)
+        run: |
+          cd app_build
+          npm run lint
+
       - name: Run TypeScript Strict Type-Check (Backend)
         run: |
           cd app_build/backend

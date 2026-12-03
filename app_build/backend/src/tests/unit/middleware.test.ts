@@ -6,7 +6,7 @@ import {
   AuthUser,
 } from '../../application/middleware/auth-middleware.js';
 import { correlationIdMiddleware } from '../../application/middleware/correlation-id-middleware.js';
-import { Request, Response, NextFunction } from 'express';
+import { Request, Response } from 'express';
 
 describe('Application Middleware Suite', () => {
   it('correlationIdMiddleware deve injetar correlation ID se ausente', () => {

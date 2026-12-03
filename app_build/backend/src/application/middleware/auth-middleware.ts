@@ -41,7 +41,7 @@ export function authMiddleware(req: Request, res: Response, next: NextFunction):
     const decoded = jwt.verify(token, ENV.JWT_SECRET) as AuthUser;
     req.user = decoded;
     next();
-  } catch (err) {
+  } catch {
     res.status(401).json({ error: 'Token de autenticação inválido ou expirado.' });
   }
 }

@@ -1,4 +1,4 @@
-import { Kafka, Producer, Consumer, logLevel } from 'kafkajs';
+import { Kafka, Producer, logLevel } from 'kafkajs';
 import crypto from 'crypto';
 import { ENV } from '../../config/env.js';
 

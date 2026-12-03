@@ -41,23 +41,15 @@ describe('IdempotencyMiddleware (RFC 7231)', () => {
       headers: { 'idempotency-key': key },
     } as unknown as Request;
 
-    let res1Status = 201;
-    let res1Headers: Record<string, string> = {};
-    let capturedBody: any = null;
+    const res1Headers: Record<string, string> = {};
 
     const res1 = {
       statusCode: 201,
-      status: (c: number) => {
-        res1Status = c;
-        return res1;
-      },
+      status: () => res1,
       setHeader: (k: string, v: string) => {
         res1Headers[k] = v;
       },
-      json: (body: any) => {
-        capturedBody = body;
-        return body;
-      },
+      json: (body: any) => body,
     } as unknown as Response;
 
     const next1 = vi.fn();
@@ -75,7 +67,7 @@ describe('IdempotencyMiddleware (RFC 7231)', () => {
     } as unknown as Request;
 
     let res2Status = 0;
-    let res2Headers: Record<string, string> = {};
+    const res2Headers: Record<string, string> = {};
     let res2Body: any = null;
 
     const res2 = {
