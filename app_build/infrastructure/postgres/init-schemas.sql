@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS eventos (
     descricao TEXT,
     local VARCHAR(255) NOT NULL,
     banner_url TEXT,
+    categoria VARCHAR(50),
     status VARCHAR(50) NOT NULL DEFAULT 'PUBLICADO' CHECK (status IN ('RASCUNHO', 'PUBLICADO', 'ENCERRADO')),
     criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -166,6 +167,8 @@ CREATE TABLE IF NOT EXISTS notificacoes (
 
 -- ÍNDICES DE ALTA PERFORMANCE
 CREATE INDEX IF NOT EXISTS idx_assentos_sessao ON assentos(sessao_id);
+CREATE INDEX IF NOT EXISTS idx_assentos_lote ON assentos(lote_id);
+CREATE INDEX IF NOT EXISTS idx_eventos_organizador ON eventos(organizador_id);
 CREATE INDEX IF NOT EXISTS idx_assentos_status ON assentos(status);
 CREATE INDEX IF NOT EXISTS idx_assentos_held ON assentos(held_ate) WHERE status = 'HELD';
 CREATE INDEX IF NOT EXISTS idx_pedidos_usuario ON pedidos(usuario_id);
@@ -185,9 +188,9 @@ INSERT INTO usuarios (id, nome, email, senha_hash, role) VALUES
 ('44444444-4444-4444-4444-444444444444', 'Lucas Oliveira (Cliente)', 'lucas@cliente.com', '$2b$10$wN1QyZ/oIq6uD8kXyT1kVeLp9eK4cM3gN2qR8sT1uV0wXyZ123456', 'CLIENT')
 ON CONFLICT (email) DO NOTHING;
 
-INSERT INTO eventos (id, organizador_id, titulo, descricao, local, banner_url, status) VALUES
-('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '22222222-2222-2222-2222-222222222222', 'Final Libertadores 2026: Grêmio vs Flamengo', 'A grande decisão do continente ao vivo no estádio mais moderno do sul do Brasil.', 'Arena do Grêmio - Porto Alegre, RS', 'https://images.unsplash.com/photo-1508098682722-e99c43a406b2', 'PUBLICADO'),
-('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', '22222222-2222-2222-2222-222222222222', 'Festival Pulse Sound 2026', 'Dois dias de música eletrônica, rock alternativo e experiências imersivas.', 'Estádio Beira-Rio - Porto Alegre, RS', 'https://images.unsplash.com/photo-1470225620780-dba8ba36b745', 'PUBLICADO')
+INSERT INTO eventos (id, organizador_id, titulo, descricao, local, banner_url, categoria, status) VALUES
+('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '22222222-2222-2222-2222-222222222222', 'Final Libertadores 2026: Grêmio vs Flamengo', 'A grande decisão do continente ao vivo no estádio mais moderno do sul do Brasil.', 'Arena do Grêmio - Porto Alegre, RS', 'https://images.unsplash.com/photo-1508098682722-e99c43a406b2', 'Esporte', 'PUBLICADO'),
+('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', '22222222-2222-2222-2222-222222222222', 'Festival Pulse Sound 2026', 'Dois dias de música eletrônica, rock alternativo e experiências imersivas.', 'Estádio Beira-Rio - Porto Alegre, RS', 'https://images.unsplash.com/photo-1470225620780-dba8ba36b745', 'Música', 'RASCUNHO')
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO sessoes (id, evento_id, data_inicio, data_fim) VALUES

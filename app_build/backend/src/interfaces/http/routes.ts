@@ -4,6 +4,7 @@ import { CatalogController } from './controllers/catalog-controller.js';
 import { CheckoutController } from './controllers/checkout-controller.js';
 import { TicketController } from './controllers/ticket-controller.js';
 import { AnalyticsController } from './controllers/analytics-controller.js';
+import { OrganizerController } from './controllers/organizer-controller.js';
 import { authMiddleware, requireRole } from '../../application/middleware/auth-middleware.js';
 import { idempotencyMiddleware } from '../../application/middleware/idempotency-middleware.js';
 import { gatewaySignatureMiddleware } from '../../application/middleware/gateway-signature-middleware.js';
@@ -16,6 +17,7 @@ export function createApiRouter(): Router {
   const checkoutCtrl = new CheckoutController();
   const ticketCtrl = new TicketController();
   const analyticsCtrl = new AnalyticsController();
+  const organizerCtrl = new OrganizerController();
 
   // Rotas de Autenticação
   router.post('/auth/login', authCtrl.login.bind(authCtrl));
@@ -23,9 +25,21 @@ export function createApiRouter(): Router {
 
   // Rotas do Catálogo & Concorrência de Assentos
   router.get('/catalog/events', catalogCtrl.getEvents.bind(catalogCtrl));
+  router.get('/catalog/events/:id', catalogCtrl.getEvent.bind(catalogCtrl));
   router.get('/catalog/sessions/:sessionId/seats', catalogCtrl.getSeats.bind(catalogCtrl));
   router.post('/seats/reserve', authMiddleware, catalogCtrl.reserveSeat.bind(catalogCtrl));
   router.post('/seats/release', authMiddleware, catalogCtrl.releaseSeat.bind(catalogCtrl));
+
+  // Rotas do Organizador (gestão de eventos, lotes e mapas de assentos)
+  const organizerOnly = [authMiddleware, requireRole('ORGANIZER', 'ADMIN')];
+  router.get('/organizer/events', ...organizerOnly, organizerCtrl.listEvents.bind(organizerCtrl));
+  router.post('/organizer/events', ...organizerOnly, organizerCtrl.createEvent.bind(organizerCtrl));
+  router.patch('/organizer/events/:id/status', ...organizerOnly, organizerCtrl.updateEventStatus.bind(organizerCtrl));
+  router.get('/organizer/events/:id/sales', ...organizerOnly, organizerCtrl.eventSales.bind(organizerCtrl));
+  router.post('/organizer/events/:id/sessions', ...organizerOnly, organizerCtrl.createSession.bind(organizerCtrl));
+  router.post('/organizer/sessions/:id/lots', ...organizerOnly, organizerCtrl.createLot.bind(organizerCtrl));
+  router.post('/organizer/lots/:id/seat-map', ...organizerOnly, organizerCtrl.createSeatMap.bind(organizerCtrl));
+  router.patch('/organizer/seats/:id/block', ...organizerOnly, organizerCtrl.setSeatBlocked.bind(organizerCtrl));
 
   // Rotas de Checkout & Pedidos (Idempotência RFC 7231 obrigatória no Checkout)
   router.post(

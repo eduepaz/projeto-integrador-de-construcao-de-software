@@ -1,6 +1,8 @@
 import { Request, Response } from 'express';
 import { db } from '../../../infrastructure/database/db-client.js';
-import { redisClient } from '../../../infrastructure/cache/redis-client.js';
+import { redis, redisClient } from '../../../infrastructure/cache/redis-client.js';
+import { RedisCatalogCache } from '../../../infrastructure/cache/catalog-cache.js';
+import { CatalogQueryUseCase } from '../../../application/use-cases/catalog-query-use-case.js';
 import { SeatLockManager } from '../../../domain/seat/seat-lock.js';
 import { SeatReservationUseCase } from '../../../application/use-cases/seat-reservation-use-case.js';
 import { sendError } from '../http-error.js';
@@ -8,9 +10,18 @@ import { sendError } from '../http-error.js';
 export class CatalogController {
   private reservations = new SeatReservationUseCase(db, new SeatLockManager(redisClient));
 
+  private catalog = new CatalogQueryUseCase(db, new RedisCatalogCache(redis));
+
   public async getEvents(_req: Request, res: Response): Promise<void> {
-    const { rows } = await db.query('SELECT * FROM eventos WHERE status = $1', ['PUBLICADO']);
-    res.json({ data: rows });
+    res.json({ data: await this.catalog.listPublishedEvents() });
+  }
+
+  public async getEvent(req: Request, res: Response): Promise<void> {
+    try {
+      res.json({ data: await this.catalog.getEvent(req.params.id) });
+    } catch (err) {
+      sendError(res, err);
+    }
   }
 
   public async getSeats(req: Request, res: Response): Promise<void> {
