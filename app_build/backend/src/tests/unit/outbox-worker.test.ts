@@ -5,9 +5,11 @@ import { IDatabaseClient } from '../../infrastructure/database/db-client.js';
 
 class MockDatabaseClient implements IDatabaseClient {
   public outboxRecords: any[] = [];
+  public queries: string[] = [];
 
   async query<T = any>(text: string, params: any[] = []): Promise<{ rows: T[]; rowCount: number }> {
     const normalized = text.trim().toLowerCase();
+    this.queries.push(normalized);
 
     if (normalized.includes('select') && normalized.includes('from outbox_events') && normalized.includes('processed = false')) {
       const unprocessed = this.outboxRecords.filter(r => !r.processed);
@@ -85,6 +87,7 @@ describe('OutboxPublisherWorker (Transactional Outbox Pattern)', () => {
     expect(db.outboxRecords[1].processed).toBe(true);
     expect(db.outboxRecords[1].processado_em).toBeDefined();
 
+    expect(db.queries[0]).toContain('for update skip locked');
     expect(broker.sent.map(s => s.topic)).toEqual(['orders.events', 'payments.events']);
     expect(broker.sent[0].key).toBe('order-123');
     expect(broker.sent[0].event.id).toBe('outbox-1');

@@ -13,7 +13,7 @@ const server = http.createServer(app);
 wsGateway.initialize(server);
 
 // Inicializa o Outbox Publisher Worker em segundo plano (SELECT FOR UPDATE SKIP LOCKED)
-const outboxWorker = new OutboxPublisherWorker(db, eventBroker, 2000);
+const outboxWorker = new OutboxPublisherWorker(db, eventBroker, ENV.OUTBOX_POLL_MS);
 outboxWorker.start();
 
 const PORT = ENV.PORT;
