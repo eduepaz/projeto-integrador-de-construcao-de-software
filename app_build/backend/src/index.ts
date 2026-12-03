@@ -11,6 +11,7 @@ import { redisClient } from './infrastructure/cache/redis-client.js';
 import { SeatLockManager } from './domain/seat/seat-lock.js';
 import { SeatReservationUseCase } from './application/use-cases/seat-reservation-use-case.js';
 import { InventoryEventHandler } from './application/use-cases/inventory-event-handler.js';
+import { OrdersEventHandler } from './application/use-cases/orders-event-handler.js';
 
 const app = createApp();
 const server = http.createServer(app);
@@ -33,6 +34,12 @@ inventoryConsumer
   .startIdempotent(db, [TOPICS.PAYMENTS, TOPICS.ORDERS], (event, tx) => inventoryHandler.handle(event, tx))
   .catch((err) => console.error('Falha ao iniciar consumidor do inventário:', err));
 
+const ordersHandler = new OrdersEventHandler();
+const ordersConsumer = new KafkaEventConsumer(eventBroker, 'orders-group');
+ordersConsumer
+  .startIdempotent(db, [TOPICS.RESERVATIONS], (event, tx) => ordersHandler.handle(event, tx))
+  .catch((err) => console.error('Falha ao iniciar consumidor de pedidos:', err));
+
 const PORT = ENV.PORT;
 
 server.listen(PORT, () => {
@@ -52,6 +59,7 @@ process.on('SIGTERM', async () => {
   outboxWorker.stop();
   holdExpiryJob.stop();
   await inventoryConsumer.stop();
+  await ordersConsumer.stop();
   await db.close();
   server.close(() => process.exit(0));
 });
@@ -61,6 +69,7 @@ process.on('SIGINT', async () => {
   outboxWorker.stop();
   holdExpiryJob.stop();
   await inventoryConsumer.stop();
+  await ordersConsumer.stop();
   await db.close();
   server.close(() => process.exit(0));
 });

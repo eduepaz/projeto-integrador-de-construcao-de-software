@@ -83,6 +83,21 @@ CREATE TABLE IF NOT EXISTS itens_pedido (
     preco_unitario DECIMAL(10, 2) NOT NULL CHECK (preco_unitario >= 0)
 );
 
+-- 7b. Tabela: RESERVAS (projeção do serviço de pedidos alimentada por reservations.events)
+-- Sem chave estrangeira para assentos: o dono dos assentos é o inventário, e esta tabela é só uma cópia de leitura.
+CREATE TABLE IF NOT EXISTS reservas (
+    assento_id UUID PRIMARY KEY,
+    usuario_id UUID NOT NULL,
+    sessao_id UUID NOT NULL,
+    setor VARCHAR(100) NOT NULL,
+    linha VARCHAR(10) NOT NULL,
+    numero INT NOT NULL,
+    preco DECIMAL(10, 2) NOT NULL CHECK (preco >= 0),
+    held_until TIMESTAMPTZ NOT NULL,
+    status VARCHAR(50) NOT NULL CHECK (status IN ('ATIVA', 'LIBERADA', 'EXPIRADA')),
+    atualizado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 -- 8. Tabela: PAGAMENTOS
 CREATE TABLE IF NOT EXISTS pagamentos (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -143,6 +158,8 @@ CREATE INDEX IF NOT EXISTS idx_assentos_status ON assentos(status);
 CREATE INDEX IF NOT EXISTS idx_assentos_held ON assentos(held_ate) WHERE status = 'HELD';
 CREATE INDEX IF NOT EXISTS idx_pedidos_usuario ON pedidos(usuario_id);
 CREATE INDEX IF NOT EXISTS idx_pedidos_status ON pedidos(status);
+CREATE INDEX IF NOT EXISTS idx_itens_assento ON itens_pedido(assento_id);
+CREATE INDEX IF NOT EXISTS idx_reservas_usuario ON reservas(usuario_id) WHERE status = 'ATIVA';
 CREATE INDEX IF NOT EXISTS idx_outbox_unprocessed ON outbox_events(criado_em) WHERE processed = FALSE;
 CREATE INDEX IF NOT EXISTS idx_ingressos_usuario ON ingressos(usuario_id);
 CREATE INDEX IF NOT EXISTS idx_ingressos_codigo ON ingressos(codigo_resgate);

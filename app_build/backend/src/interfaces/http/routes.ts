@@ -33,7 +33,9 @@ export function createApiRouter(): Router {
     idempotencyMiddleware,
     checkoutCtrl.checkout.bind(checkoutCtrl)
   );
+  router.get('/orders', authMiddleware, checkoutCtrl.listMyOrders.bind(checkoutCtrl));
   router.get('/orders/:id', authMiddleware, checkoutCtrl.getOrder.bind(checkoutCtrl));
+  router.post('/orders/:id/cancel', authMiddleware, checkoutCtrl.cancelOrder.bind(checkoutCtrl));
   router.post('/payments/webhook', checkoutCtrl.paymentWebhook.bind(checkoutCtrl));
 
   // Rotas de Ingressos & Validação de Portaria (< 300ms)

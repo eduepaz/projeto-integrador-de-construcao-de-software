@@ -22,15 +22,7 @@ describe('Integração Ponta a Ponta: Checkout, Transactional Outbox, Liquidaç�
     const checkoutResult = await checkoutUseCase.execute({
       userId,
       idempotencyKey,
-      items: [
-        {
-          seatId: 'seat-1',
-          preco: 350.0,
-          setor: 'Cadeira Inferior Leste',
-          linha: 'A',
-          numero: 1,
-        },
-      ],
+      seatIds: ['seat-1'],
     });
 
     expect(checkoutResult.orderId).toBeDefined();
