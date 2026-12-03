@@ -1,7 +1,6 @@
 import crypto from 'crypto';
 import { IDatabaseClient } from '../../infrastructure/database/db-client.js';
 import { OrderStateMachine } from '../../domain/order/order-fsm.js';
-import { wsGateway } from '../../infrastructure/websocket/ws-server.js';
 import { appendOutboxEvent } from '../outbox.js';
 import { ConflictError, ValidationError } from '../errors.js';
 
@@ -64,13 +63,6 @@ export class CheckoutUseCase {
       }
       throw err;
     }
-
-    wsGateway.broadcast('ORDER_CREATED', {
-      orderId,
-      userId: input.userId,
-      status: result.status,
-      expiresAt: result.expiresAt.toISOString(),
-    });
 
     return {
       orderId,

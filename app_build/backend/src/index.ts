@@ -16,12 +16,15 @@ import { TicketIssuanceUseCase } from './application/use-cases/ticket-issuance-u
 import { NotificationDispatcher } from './application/use-cases/notification-dispatcher.js';
 import { SmtpEmailSender } from './infrastructure/notification/email-sender.js';
 import { renderTicketPdf } from './infrastructure/pdf/ticket-pdf.js';
+import { mapEventToDeliveries } from './application/realtime-routing.js';
+import { verifyAccessToken } from './application/middleware/auth-middleware.js';
+import os from 'os';
 
 const app = createApp();
 const server = http.createServer(app);
 
 // Inicializa o Gateway WebSocket para telemetria e updates de assentos
-wsGateway.initialize(server);
+wsGateway.initialize(server, verifyAccessToken);
 
 // Inicializa o Outbox Publisher Worker em segundo plano (SELECT FOR UPDATE SKIP LOCKED)
 const outboxWorker = new OutboxPublisherWorker(db, eventBroker, ENV.OUTBOX_POLL_MS);
@@ -56,6 +59,16 @@ notificationConsumer
   .startIdempotent(db, [TOPICS.PAYMENTS, TOPICS.TICKETS], (event, tx) => notificationDispatcher.handle(event, tx))
   .catch((err) => console.error('Falha ao iniciar consumidor de notificações:', err));
 
+// Cada réplica do gateway WebSocket usa um grupo próprio para receber todos os eventos, sem histórico.
+const realtimeConsumer = new KafkaEventConsumer(eventBroker, `realtime-${os.hostname()}`);
+realtimeConsumer
+  .start(
+    [TOPICS.RESERVATIONS, TOPICS.ORDERS, TOPICS.PAYMENTS, TOPICS.TICKETS],
+    async (event) => mapEventToDeliveries(event).forEach((d) => wsGateway.deliver(d)),
+    false
+  )
+  .catch((err) => console.error('Falha ao iniciar consumidor de tempo real:', err));
+
 const PORT = ENV.PORT;
 
 server.listen(PORT, () => {
@@ -78,6 +91,7 @@ process.on('SIGTERM', async () => {
   await ordersConsumer.stop();
   await ticketingConsumer.stop();
   await notificationConsumer.stop();
+  await realtimeConsumer.stop();
   await db.close();
   server.close(() => process.exit(0));
 });
@@ -90,6 +104,7 @@ process.on('SIGINT', async () => {
   await ordersConsumer.stop();
   await ticketingConsumer.stop();
   await notificationConsumer.stop();
+  await realtimeConsumer.stop();
   await db.close();
   server.close(() => process.exit(0));
 });

@@ -3,7 +3,6 @@ import { db } from '../../../infrastructure/database/db-client.js';
 import { redisClient } from '../../../infrastructure/cache/redis-client.js';
 import { SeatLockManager } from '../../../domain/seat/seat-lock.js';
 import { SeatReservationUseCase } from '../../../application/use-cases/seat-reservation-use-case.js';
-import { wsGateway } from '../../../infrastructure/websocket/ws-server.js';
 import { sendError } from '../http-error.js';
 
 export class CatalogController {
@@ -28,7 +27,6 @@ export class CatalogController {
   public async reserveSeat(req: Request, res: Response): Promise<void> {
     try {
       const result = await this.reservations.reserve(req.body.seatId, req.user!.id);
-      wsGateway.broadcast('SEAT_LOCKED', { seatId: result.seatId, userId: req.user!.id, expiresInSeconds: result.expiresInSeconds });
       res.json({
         success: true,
         ...result,
@@ -42,7 +40,6 @@ export class CatalogController {
   public async releaseSeat(req: Request, res: Response): Promise<void> {
     try {
       await this.reservations.release(req.body.seatId, req.user!.id);
-      wsGateway.broadcast('SEAT_RELEASED', { seatId: req.body.seatId });
       res.json({ success: true, message: 'Reserva do assento liberada.' });
     } catch (err) {
       sendError(res, err);

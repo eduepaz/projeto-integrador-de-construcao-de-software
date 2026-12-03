@@ -29,10 +29,10 @@ export class KafkaEventConsumer {
   /**
    * Consumo sem persistência, usado por quem só repassa o evento (ex.: gateway WebSocket).
    */
-  public async start(topics: string[], handler: RawEventHandler): Promise<void> {
+  public async start(topics: string[], handler: RawEventHandler, fromBeginning = true): Promise<void> {
     await this.consumer.connect();
     for (const topic of topics) {
-      await this.consumer.subscribe({ topic, fromBeginning: true });
+      await this.consumer.subscribe({ topic, fromBeginning });
     }
     await this.consumer.run({
       eachMessage: async ({ topic, message }) => {

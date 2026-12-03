@@ -1,7 +1,6 @@
 import crypto from 'crypto';
 import { IDatabaseClient } from '../../infrastructure/database/db-client.js';
 import { HmacTicketSigner } from '../../domain/ticket/hmac-signer.js';
-import { wsGateway } from '../../infrastructure/websocket/ws-server.js';
 import { appendOutboxEvent } from '../outbox.js';
 import { ENV } from '../../config/env.js';
 
@@ -100,12 +99,6 @@ export class CheckinValidationUseCase {
         seat_id: ticket.assento_id,
         operator_id: input.operadorId,
         device_id: input.dispositivoId,
-      });
-
-      wsGateway.broadcast('CHECKIN_SUCCESS', {
-        ticketId,
-        dispositivoId: input.dispositivoId,
-        lidoEm: new Date().toISOString(),
       });
 
       return {

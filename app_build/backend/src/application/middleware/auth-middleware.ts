@@ -23,6 +23,10 @@ export function generateToken(user: AuthUser): string {
   return jwt.sign(user, ENV.JWT_SECRET, { expiresIn: '8h' });
 }
 
+export async function verifyAccessToken(token: string): Promise<AuthUser> {
+  return jwt.verify(token, ENV.JWT_SECRET) as AuthUser;
+}
+
 export function authMiddleware(req: Request, res: Response, next: NextFunction): void {
   const authHeader = req.headers.authorization;
 
