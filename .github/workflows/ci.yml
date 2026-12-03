@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: [ main, develop ]
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   stage-1-lint-and-typecheck:
     name: "Estágio 1: Análise Estática & Lint"
@@ -13,80 +17,72 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup Node.js 20
+      - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: 'npm'
-          cache-dependency-path: './app_build/package.json'
+          cache-dependency-path: './app_build/package-lock.json'
 
       - name: Install Dependencies
-        run: |
-          cd app_build
-          npm install
+        working-directory: app_build
+        run: npm ci
 
       - name: Run ESLint (Backend & Frontend)
-        run: |
-          cd app_build
-          npm run lint
+        working-directory: app_build
+        run: npm run lint
 
       - name: Run TypeScript Strict Type-Check (Backend)
-        run: |
-          cd app_build/backend
-          npm run typecheck
+        working-directory: app_build/backend
+        run: npm run typecheck
 
-      - name: Run TypeScript Strict Type-Check (Frontend)
-        run: |
-          cd app_build/frontend
-          npm run typecheck
+      - name: Run TypeScript Type-Check (Frontend)
+        working-directory: app_build/frontend
+        run: npm run typecheck
 
   stage-2-unit-tests:
-    name: "Estágio 2: Testes Unitários de Domínio (FSM & Idempotência)"
+    name: "Estágio 2: Testes Unitários de Domínio (cobertura >= 70%)"
     needs: stage-1-lint-and-typecheck
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup Node.js 20
+      - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: 'npm'
-          cache-dependency-path: './app_build/package.json'
+          cache-dependency-path: './app_build/package-lock.json'
 
       - name: Install Dependencies
-        run: |
-          cd app_build
-          npm install
+        working-directory: app_build
+        run: npm ci
 
-      - name: Execute FSM & Domain Unit Tests with Coverage
-        run: |
-          cd app_build/backend
-          npm run test:coverage
+      - name: Execute Unit Tests with Coverage Thresholds
+        working-directory: app_build/backend
+        run: npm run test:coverage
 
   stage-3-integration-tests:
-    name: "Estágio 3: Testes de Integração & Outbox Pattern"
+    name: "Estágio 3: Testes de Integração com Testcontainers (PostgreSQL, Kafka, Redis)"
     needs: stage-2-unit-tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup Node.js 20
+      - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: 'npm'
-          cache-dependency-path: './app_build/package.json'
+          cache-dependency-path: './app_build/package-lock.json'
 
       - name: Install Dependencies
-        run: |
-          cd app_build
-          npm install
+        working-directory: app_build
+        run: npm ci
 
-      - name: Run Integration Tests (Transactional Outbox & Deduplication)
-        run: |
-          cd app_build/backend
-          npm run test:integration
+      - name: Run Integration Tests (contêineres descartáveis)
+        working-directory: app_build/backend
+        run: npm run test:integration
 
   stage-4-docker-build:
     name: "Estágio 4: Build de Imagens OCI & Security Scan"
@@ -103,14 +99,32 @@ jobs:
         with:
           context: ./app_build/backend
           push: false
-          tags: pulsepass/backend:latest
+          load: true
+          tags: pulsepass/backend:ci
 
       - name: Build Frontend Image
         uses: docker/build-push-action@v5
         with:
           context: ./app_build/frontend
           push: false
-          tags: pulsepass/frontend:latest
+          load: true
+          tags: pulsepass/frontend:ci
+
+      - name: Trivy Scan (Backend)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: pulsepass/backend:ci
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: '1'
+
+      - name: Trivy Scan (Frontend)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: pulsepass/frontend:ci
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: '1'
 
   stage-5-compose-validation:
     name: "Estágio 5: Validação da Topologia Docker Compose"
@@ -120,6 +134,5 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Validate Docker Compose Configuration
-        run: |
-          cd app_build
-          docker compose config
+        working-directory: app_build
+        run: docker compose config --quiet && docker compose config --services
