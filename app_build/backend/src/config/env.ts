@@ -16,5 +16,8 @@ export const ENV = {
   PAYMENT_GATEWAY_URL: process.env.PAYMENT_GATEWAY_URL || 'http://localhost:4000',
   PAYMENT_WEBHOOK_URL: process.env.PAYMENT_WEBHOOK_URL || 'http://localhost:3000/api/v1/payments/webhook',
   GATEWAY_WEBHOOK_SECRET: process.env.GATEWAY_WEBHOOK_SECRET || 'pulsepass_gateway_webhook_secret',
+  SMTP_HOST: process.env.SMTP_HOST || 'localhost',
+  SMTP_PORT: parseInt(process.env.SMTP_PORT || '1025', 10),
+  MAIL_FROM: process.env.MAIL_FROM || 'PulsePass <nao-responda@pulsepass.local>',
   LOCK_TTL_SECONDS: 600, // 10 minutes strict timeout
 };

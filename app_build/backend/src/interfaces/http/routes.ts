@@ -43,6 +43,7 @@ export function createApiRouter(): Router {
   // Rotas de Ingressos & Validação de Portaria (< 300ms)
   router.get('/tickets', authMiddleware, ticketCtrl.getMyTickets.bind(ticketCtrl));
   router.get('/tickets/:id', authMiddleware, ticketCtrl.getTicketById.bind(ticketCtrl));
+  router.get('/tickets/:id/pdf', authMiddleware, ticketCtrl.downloadPdf.bind(ticketCtrl));
   router.post(
     '/tickets/checkin',
     authMiddleware,

@@ -152,6 +152,18 @@ CREATE TABLE IF NOT EXISTS processed_events (
     PRIMARY KEY (event_id, consumer_group)
 );
 
+-- 13. Tabela: NOTIFICACOES (registro do disparo multicanal de comprovantes)
+CREATE TABLE IF NOT EXISTS notificacoes (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    usuario_id UUID NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+    canal VARCHAR(20) NOT NULL CHECK (canal IN ('EMAIL', 'WEBSOCKET')),
+    tipo VARCHAR(50) NOT NULL,
+    destinatario VARCHAR(255) NOT NULL,
+    referencia_id UUID,
+    status VARCHAR(20) NOT NULL CHECK (status IN ('ENVIADO', 'FALHOU')),
+    criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 -- ÍNDICES DE ALTA PERFORMANCE
 CREATE INDEX IF NOT EXISTS idx_assentos_sessao ON assentos(sessao_id);
 CREATE INDEX IF NOT EXISTS idx_assentos_status ON assentos(status);

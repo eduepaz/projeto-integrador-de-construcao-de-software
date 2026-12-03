@@ -116,6 +116,8 @@ services:
       PAYMENT_GATEWAY_URL: http://payment-gateway:4000
       PAYMENT_WEBHOOK_URL: http://backend:3000/api/v1/payments/webhook
       GATEWAY_WEBHOOK_SECRET: pulsepass_gateway_webhook_secret
+      SMTP_HOST: mailhog
+      SMTP_PORT: 1025
     depends_on:
       postgres:
         condition: service_healthy
@@ -128,6 +130,14 @@ services:
       interval: 5s
       timeout: 3s
       retries: 5
+
+  mailhog:
+    image: mailhog/mailhog:v1.0.1
+    container_name: pulsepass-mailhog
+    restart: unless-stopped
+    ports:
+      - "1025:1025"
+      - "8025:8025"
 
   payment-gateway:
     build:

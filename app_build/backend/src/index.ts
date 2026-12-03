@@ -13,6 +13,9 @@ import { SeatReservationUseCase } from './application/use-cases/seat-reservation
 import { InventoryEventHandler } from './application/use-cases/inventory-event-handler.js';
 import { OrdersEventHandler } from './application/use-cases/orders-event-handler.js';
 import { TicketIssuanceUseCase } from './application/use-cases/ticket-issuance-use-case.js';
+import { NotificationDispatcher } from './application/use-cases/notification-dispatcher.js';
+import { SmtpEmailSender } from './infrastructure/notification/email-sender.js';
+import { renderTicketPdf } from './infrastructure/pdf/ticket-pdf.js';
 
 const app = createApp();
 const server = http.createServer(app);
@@ -47,6 +50,12 @@ ticketingConsumer
   .startIdempotent(db, [TOPICS.PAYMENTS], (event, tx) => ticketIssuer.handle(event, tx))
   .catch((err) => console.error('Falha ao iniciar consumidor de emissão:', err));
 
+const notificationDispatcher = new NotificationDispatcher(new SmtpEmailSender(), renderTicketPdf);
+const notificationConsumer = new KafkaEventConsumer(eventBroker, 'notification-group');
+notificationConsumer
+  .startIdempotent(db, [TOPICS.PAYMENTS, TOPICS.TICKETS], (event, tx) => notificationDispatcher.handle(event, tx))
+  .catch((err) => console.error('Falha ao iniciar consumidor de notificações:', err));
+
 const PORT = ENV.PORT;
 
 server.listen(PORT, () => {
@@ -68,6 +77,7 @@ process.on('SIGTERM', async () => {
   await inventoryConsumer.stop();
   await ordersConsumer.stop();
   await ticketingConsumer.stop();
+  await notificationConsumer.stop();
   await db.close();
   server.close(() => process.exit(0));
 });
@@ -79,6 +89,7 @@ process.on('SIGINT', async () => {
   await inventoryConsumer.stop();
   await ordersConsumer.stop();
   await ticketingConsumer.stop();
+  await notificationConsumer.stop();
   await db.close();
   server.close(() => process.exit(0));
 });
