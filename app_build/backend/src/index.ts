@@ -4,7 +4,13 @@ import { ENV } from './config/env.js';
 import { wsGateway } from './infrastructure/websocket/ws-server.js';
 import { OutboxPublisherWorker } from './infrastructure/messaging/outbox-publisher.js';
 import { db } from './infrastructure/database/db-client.js';
-import { eventBroker } from './infrastructure/messaging/kafka-client.js';
+import { eventBroker, TOPICS } from './infrastructure/messaging/kafka-client.js';
+import { KafkaEventConsumer } from './infrastructure/messaging/kafka-consumer.js';
+import { IntervalJob } from './infrastructure/scheduling/interval-job.js';
+import { redisClient } from './infrastructure/cache/redis-client.js';
+import { SeatLockManager } from './domain/seat/seat-lock.js';
+import { SeatReservationUseCase } from './application/use-cases/seat-reservation-use-case.js';
+import { InventoryEventHandler } from './application/use-cases/inventory-event-handler.js';
 
 const app = createApp();
 const server = http.createServer(app);
@@ -15,6 +21,17 @@ wsGateway.initialize(server);
 // Inicializa o Outbox Publisher Worker em segundo plano (SELECT FOR UPDATE SKIP LOCKED)
 const outboxWorker = new OutboxPublisherWorker(db, eventBroker, ENV.OUTBOX_POLL_MS);
 outboxWorker.start();
+
+const seatLocks = new SeatLockManager(redisClient);
+const seatReservations = new SeatReservationUseCase(db, seatLocks);
+const holdExpiryJob = new IntervalJob('SeatHoldExpiryWorker', () => seatReservations.expireOverdueHolds(), 5000);
+holdExpiryJob.start();
+
+const inventoryHandler = new InventoryEventHandler(db, seatLocks);
+const inventoryConsumer = new KafkaEventConsumer(eventBroker, 'inventory-group');
+inventoryConsumer
+  .startIdempotent(db, [TOPICS.PAYMENTS, TOPICS.ORDERS], (event, tx) => inventoryHandler.handle(event, tx))
+  .catch((err) => console.error('Falha ao iniciar consumidor do inventário:', err));
 
 const PORT = ENV.PORT;
 
@@ -33,6 +50,8 @@ server.listen(PORT, () => {
 process.on('SIGTERM', async () => {
   console.log('Finalizando serviços com segurança (SIGTERM)...');
   outboxWorker.stop();
+  holdExpiryJob.stop();
+  await inventoryConsumer.stop();
   await db.close();
   server.close(() => process.exit(0));
 });
@@ -40,6 +59,8 @@ process.on('SIGTERM', async () => {
 process.on('SIGINT', async () => {
   console.log('Finalizando serviços com segurança (SIGINT)...');
   outboxWorker.stop();
+  holdExpiryJob.stop();
+  await inventoryConsumer.stop();
   await db.close();
   server.close(() => process.exit(0));
 });

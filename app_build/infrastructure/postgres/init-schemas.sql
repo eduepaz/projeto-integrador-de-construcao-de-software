@@ -52,6 +52,7 @@ CREATE TABLE IF NOT EXISTS lotes (
 CREATE TABLE IF NOT EXISTS assentos (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     sessao_id UUID NOT NULL REFERENCES sessoes(id) ON DELETE CASCADE,
+    lote_id UUID REFERENCES lotes(id) ON DELETE SET NULL,
     setor VARCHAR(100) NOT NULL,
     linha VARCHAR(10) NOT NULL,
     numero INT NOT NULL,
@@ -139,6 +140,7 @@ CREATE TABLE IF NOT EXISTS processed_events (
 -- ÍNDICES DE ALTA PERFORMANCE
 CREATE INDEX IF NOT EXISTS idx_assentos_sessao ON assentos(sessao_id);
 CREATE INDEX IF NOT EXISTS idx_assentos_status ON assentos(status);
+CREATE INDEX IF NOT EXISTS idx_assentos_held ON assentos(held_ate) WHERE status = 'HELD';
 CREATE INDEX IF NOT EXISTS idx_pedidos_usuario ON pedidos(usuario_id);
 CREATE INDEX IF NOT EXISTS idx_pedidos_status ON pedidos(status);
 CREATE INDEX IF NOT EXISTS idx_outbox_unprocessed ON outbox_events(criado_em) WHERE processed = FALSE;
@@ -165,8 +167,8 @@ INSERT INTO sessoes (id, evento_id, data_inicio, data_fim) VALUES
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO lotes (id, sessao_id, nome, preco_base, capacidade_total, ingressos_vendidos, fim_vendas) VALUES
-('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', 'cccccccc-cccc-cccc-cccc-cccccccccccc', 'Lote 1 - Cadeira Inferior', 350.00, 5000, 120, NOW() + INTERVAL '9 days'),
-('ffffffff-ffff-ffff-ffff-ffffffffffff', 'cccccccc-cccc-cccc-cccc-cccccccccccc', 'Lote 1 - Camarote VIP', 850.00, 500, 45, NOW() + INTERVAL '9 days')
+('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', 'cccccccc-cccc-cccc-cccc-cccccccccccc', 'Lote 1 - Cadeira Inferior', 350.00, 80, 0, NOW() + INTERVAL '9 days'),
+('ffffffff-ffff-ffff-ffff-ffffffffffff', 'cccccccc-cccc-cccc-cccc-cccccccccccc', 'Lote 1 - Camarote VIP', 850.00, 40, 0, NOW() + INTERVAL '9 days')
 ON CONFLICT (id) DO NOTHING;
 
 -- Geração de Matriz de Assentos para a Sessão 1
@@ -178,18 +180,21 @@ DECLARE
     linha_item TEXT;
     num_item INT;
     seat_price DECIMAL;
+    seat_lot UUID;
 BEGIN
     FOREACH setor_item IN ARRAY setores LOOP
         IF setor_item = 'Camarote Central' THEN
             seat_price := 850.00;
+            seat_lot := 'ffffffff-ffff-ffff-ffff-ffffffffffff';
         ELSE
             seat_price := 350.00;
+            seat_lot := 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee';
         END IF;
 
         FOREACH linha_item IN ARRAY linhas LOOP
             FOR num_item IN 1..10 LOOP
-                INSERT INTO assentos (sessao_id, setor, linha, numero, preco, status)
-                VALUES ('cccccccc-cccc-cccc-cccc-cccccccccccc', setor_item, linha_item, num_item, seat_price, 'AVAILABLE')
+                INSERT INTO assentos (sessao_id, lote_id, setor, linha, numero, preco, status)
+                VALUES ('cccccccc-cccc-cccc-cccc-cccccccccccc', seat_lot, setor_item, linha_item, num_item, seat_price, 'AVAILABLE')
                 ON CONFLICT (sessao_id, setor, linha, numero) DO NOTHING;
             END LOOP;
         END LOOP;
