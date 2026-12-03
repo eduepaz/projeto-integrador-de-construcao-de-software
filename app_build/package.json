@@ -16,7 +16,8 @@
     "docker:up": "docker compose up -d --build",
     "docker:down": "docker compose down -v",
     "docker:logs": "docker compose logs -f",
-    "lint": "npm run lint --workspaces --if-present"
+    "lint": "npm run lint --workspaces --if-present",
+    "load:test": "docker run --rm -i --network host -e BASE_URL=http://localhost:5173 grafana/k6:0.54.0 run - < load-tests/flash-crowd.js"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
